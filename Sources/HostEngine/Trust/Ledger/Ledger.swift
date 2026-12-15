@@ -24,7 +24,7 @@ public final class Ledger: LedgerRecorder, @unchecked Sendable {
         self.state = Locked(state)
     }
 
-    /// ~/Library/Application Support/Hench/ledgers.
+    /// ~/Library/Application Support/Third Hand/ledgers.
     public static var defaultRoot: URL { HostPaths.ledgers }
 
     /// Where a task's ledger lives under `root`.

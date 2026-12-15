@@ -88,11 +88,6 @@ final class RiskTests: XCTestCase {
         XCTAssertEqual(RiskCategory.of(label: "Sender"), [])
         XCTAssertEqual(RiskCategory.of(label: "Empty Trash…"), [.delete])
         XCTAssertEqual(RiskCategory.of(label: "Close and delete"), [.close, .delete])
-        for checkout in ["Buy now", "Complete purchase", "Confirm order", "Register domain", "Renew", "Upgrade plan",
-                         "Start free trial", "Add funds", "Pay $12.00"] {
-            XCTAssertEqual(RiskCategory.of(label: checkout), [.purchase], checkout)
-        }
-        XCTAssertEqual(RiskCategory.of(label: "Search domains"), [], "looking isn't buying")
     }
 
     func testRedactsLongestFirst() {
@@ -132,18 +127,5 @@ final class TaskSpecTests: XCTestCase {
         let entry = LedgerEntry(kind: .fileModified, subject: ["path": "/tmp/a"], undo: .restoreFile(path: "/tmp/a", backup: "/tmp/b"), cleanupByDefault: false)
         let decoded = try JSONValue.encode(entry).decode(LedgerEntry.self)
         XCTAssertEqual(decoded, entry)
-    }
-}
-
-final class SelectorRoleTests: XCTestCase {
-    func testRolesMatchWithOrWithoutThePrefix() {
-        let plain = Element(id: "e1", role: "Button", name: "OK")
-        let prefixed = Element(id: "e2", role: "AXButton", subrole: "AXCloseButton", name: "OK")
-        for role in ["Button", "AXButton", "button", "axbutton"] {
-            XCTAssertTrue(ElementSelector(role: role).matches(plain), role)
-            XCTAssertTrue(ElementSelector(role: role).matches(prefixed), role)
-        }
-        XCTAssertTrue(ElementSelector(subrole: "CloseButton").matches(prefixed))
-        XCTAssertFalse(ElementSelector(role: "AXCheckBox").matches(plain))
     }
 }

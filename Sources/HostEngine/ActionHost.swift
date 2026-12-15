@@ -3,7 +3,7 @@ import HostKit
 import MacSystem
 
 /// The action host: settings, policy, the operation registry, tasks, approvals, audit, traces and the kill
-/// switch, assembled once per process. The app and `hench-sdk` create one, register the Mac
+/// switch, assembled once per process. The app and `thirdhand-host` create one, register the Mac
 /// operations into it, and serve it over MCP.
 public final class ActionHost: @unchecked Sendable {
     public struct Options: Sendable {
@@ -39,13 +39,9 @@ public final class ActionHost: @unchecked Sendable {
     public private(set) var tasks: TaskManager!
     /// What `StepExecutor` records as the user's state when a task starts. Set by the Mac layer.
     public var startState: StepExecutor.StartState = { (nil, nil, nil) }
-    /// Whether the screen is locked: operations that need it are refused at once while it is.
-    public let screen: ScreenLockSource
 
-    /// `screen` is the session's lock (tests pass their own).
-    public init(options: Options = Options(), screen: ScreenLockSource = SystemScreenLock.shared) {
+    public init(options: Options = Options()) {
         self.options = options
-        self.screen = screen
         let root = options.supportDirectory
         if options.loadSettings {
             settings = HostConfigStore(userSettingsURL: root.appendingPathComponent("host-settings.json")).load()
@@ -80,7 +76,7 @@ public final class ActionHost: @unchecked Sendable {
         )
         let manager = TaskManager(environment: environment, executor: StepExecutor(registry: operations, startState: { [weak self] in
             self?.startState() ?? (nil, nil, nil)
-        }, screen: screen))
+        }))
         tasks = manager
         let recovered = await manager.recoverUnfinishedLedgers()
         await sessions.recover(undo: undo)
@@ -92,11 +88,9 @@ public final class ActionHost: @unchecked Sendable {
     }
 
     /// A context for a direct tool call (outside a task): the session's ledger, approvals out of band.
-    /// With `asksForRisks`, a risk not allowed waits up to `approvalTimeout` seconds for a person instead of failing.
-    public func context(caller: Caller, session: String, allowedRisks: Set<RiskCategory> = [], asksForRisks: Bool = false,
-                        approvalTimeout: TimeInterval = 120, cancelled: @escaping @Sendable () -> Bool = { false }) -> OperationContext {
+    public func context(caller: Caller, session: String, allowedRisks: Set<RiskCategory> = [], cancelled: @escaping @Sendable () -> Bool = { false }) -> OperationContext {
         OperationContext(caller: caller, scope: "session-\(session)", ledger: sessions.ledger(for: session), allowedRisks: allowedRisks, policy: policy,
-                         approvals: approvals, approvalTimeout: approvalTimeout, asksForRisks: asksForRisks, cancelled: cancelled)
+                         approvals: approvals, cancelled: cancelled)
     }
 
     /// What the host can do on this Mac, for `status`.

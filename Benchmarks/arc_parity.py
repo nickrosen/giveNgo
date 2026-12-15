@@ -1,17 +1,17 @@
-"""Run arc-cua's driver benchmarks against Hench SDK, side by side with arc-cua.
+"""Run arc-cua's driver benchmarks against Third Hand's action host, side by side with arc-cua.
 
 This is the parity gate for the Swift port: the same harness, tasks and independent checks, with both
 drivers spoken to over MCP stdio exactly as arc's harness speaks to arc. arc-cua's repository is only read.
 
-    swift build --product hench-sdk
+    swift build --product thirdhand-host
     ~/Desktop/code/arc-cua/.venv/bin/python -B Benchmarks/arc_parity.py workflows --reps 3
     ~/Desktop/code/arc-cua/.venv/bin/python -B Benchmarks/arc_parity.py primitives --quick
-    ~/Desktop/code/arc-cua/.venv/bin/python -B Benchmarks/arc_parity.py workflows --host-only --only calculate
+    ~/Desktop/code/arc-cua/.venv/bin/python -B Benchmarks/arc_parity.py workflows --host-only --only calculator
 
 Primitives always compare the two; --host-only applies to workflows.
 
-ARC_CUA points at the arc-cua checkout (default ~/Desktop/code/arc-cua); HENCH_SDK_BIN at the host
-binary (default .build/debug/hench-sdk). Results go to output/benchmarks/ in this repository.
+ARC_CUA points at the arc-cua checkout (default ~/Desktop/code/arc-cua); THIRDHAND_HOST at the host
+binary (default .build/debug/thirdhand-host). Results go to output/benchmarks/ in this repository.
 Leave the Mac alone while a suite runs and keep the display awake (caffeinate -d).
 """
 
@@ -24,7 +24,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 ARC = Path(os.environ.get("ARC_CUA", Path.home() / "Desktop/code/arc-cua")).expanduser()
-HOST = Path(os.environ.get("HENCH_SDK_BIN", REPO / ".build/debug/hench-sdk")).expanduser()
+HOST = Path(os.environ.get("THIRDHAND_HOST", REPO / ".build/debug/thirdhand-host")).expanduser()
 OUT = REPO / "output" / "benchmarks"
 
 sys.path.insert(0, str(ARC / "benchmarks"))
@@ -53,68 +53,14 @@ def host_command():
         mcp_client.MCPClient.__init__ = original
 
 
-def calculator_display(pid: int) -> str:
-    """Calculator's result, as arc's check reads it, on either layout: macOS 27 puts the "Edit field" label
-    on the static text itself rather than on the scroll area around it, where arc's check looks."""
-    import ApplicationServices as AS  # type: ignore
-
-    def ax(element, name):
-        error, value = AS.AXUIElementCopyAttributeValue(element, name, None)
-        return value if error == 0 else None
-
-    stack = [AS.AXUIElementCreateApplication(pid)]
-    while stack:
-        element = stack.pop()
-        if ax(element, "AXDescription") == "Edit field":
-            for candidate in [element, *(ax(element, "AXChildren") or ())]:
-                if ax(candidate, "AXValue") is not None:
-                    return str(ax(candidate, "AXValue")).strip("\u200e")
-        stack.extend(ax(element, "AXChildren") or ())
-    return ""
-
-
-def cleared_calculator(setup):
-    """arc's Calculator setup, then All Clear pressed by the harness (untimed): Calculator keeps its display
-    across launches, so a run that did nothing would otherwise pass on the last run's 168."""
-    import ApplicationServices as AS  # type: ignore
-
-    def ax(element, name):
-        error, value = AS.AXUIElementCopyAttributeValue(element, name, None)
-        return value if error == 0 else None
-
-    def run() -> dict:
-        ctx = setup()
-        stack = [AS.AXUIElementCreateApplication(ctx["pid"])]
-        while stack:
-            element = stack.pop()
-            if ax(element, "AXRole") == "AXButton" and ax(element, "AXDescription") in ("All Clear", "Clear"):
-                AS.AXUIElementPerformAction(element, "AXPress")
-                break
-            stack.extend(ax(element, "AXChildren") or ())
-        if calculator_display(ctx["pid"]) not in ("0", ""):
-            raise RuntimeError(f"Calculator still shows {calculator_display(ctx['pid'])} after All Clear")
-        return ctx
-
-    return run
-
-
 def workflows(argv: list[str], host_only: bool) -> None:
     import workflows as suite
-
-    suite.calculator_display = calculator_display
-    for workflow in suite.WORKFLOWS:
-        if workflow.name == "calculate":
-            workflow.setup = cleared_calculator(workflow.setup)
 
     class HostAgent(suite.ArcMCPAgent):
         def __init__(self, *, agent_mode: bool = False) -> None:
             with host_command():
                 super().__init__(agent_mode=agent_mode)
-            self.name = "Hench SDK (MCP)" + (", agent mode" if agent_mode else "")
-            # arc-cua judges risky controls only in its task runtime; its driver tools, which this harness calls,
-            # never refuse one. Hench SDK judges every call, so the harness allows the four categories for its own
-            # session (audited) to compare the same driving. The fixture form's "Close" sheet button needs it.
-            self.client.call("session_allow_risks", risks=["delete", "send", "purchase", "close"])
+            self.name = "Third Hand host (MCP)" + (", agent mode" if agent_mode else "")
 
     agent_mode = "--agent-mode" in argv
     agents = [HostAgent()] + ([HostAgent(agent_mode=True)] if agent_mode else [])
@@ -130,7 +76,7 @@ def primitives(argv: list[str]) -> None:
     arc_mcp = suite.ArcMCPDriver
 
     class HostDriver(arc_mcp):
-        name = "Hench SDK (MCP)"
+        name = "Third Hand host (MCP)"
 
         def __init__(self) -> None:
             with host_command():
@@ -144,7 +90,7 @@ def primitives(argv: list[str]) -> None:
 
 def main() -> int:
     if not HOST.exists():
-        print(f"No host binary at {HOST}; run `swift build --product hench-sdk`", file=sys.stderr)
+        print(f"No host binary at {HOST}; run `swift build --product thirdhand-host`", file=sys.stderr)
         return 1
     argv = sys.argv[1:]
     if not argv or argv[0] not in ("workflows", "primitives"):

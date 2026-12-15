@@ -41,11 +41,6 @@ struct ParkingInput: InputDelivering {
         try base.press(try prepare(target).0, chord: chord)
     }
 
-    /// A minimized or hidden window cannot be key: it is parked first, like any window input goes to.
-    func withKeyFocus(_ target: InputTarget, _ body: () throws -> Void) throws {
-        try base.withKeyFocus(try prepare(target).0, body)
-    }
-
     func type(_ target: InputTarget, text: String) throws -> ChannelUse {
         try base.type(try prepare(target).0, text: text)
     }

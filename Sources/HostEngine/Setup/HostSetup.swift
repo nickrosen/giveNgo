@@ -5,7 +5,7 @@ import MacSystem
 import MacDisplay
 import MacScripting
 
-/// Wires the Mac modules into a host: operations, checks and undo executors. The app and `hench-sdk`
+/// Wires the Mac modules into a host: operations, checks and undo executors. The app and `thirdhand-host`
 /// call `install` once, before `ActionHost.start()`.
 public enum HostSetup {
     public static func install(on host: ActionHost) {
@@ -13,9 +13,6 @@ public enum HostSetup {
         DriverOperations.register(on: host)
         DataOperations.register(on: host)
         ScriptingOperations.register(on: host)
-        EmailOperations.register(host.operations, mail: MailApp())
-        MusicOperations.register(host.operations)
-        PlacesOperations.register(host.operations)
         UndoSetup.register(on: host)
         MacChecks.register(on: host)
         // What cleanup puts back: the app and window the user had in front. The clipboard is not read here (macOS

@@ -13,10 +13,10 @@ final class LiveApp {
     let name: String
 
     init(_ name: String, document: URL? = nil) throws {
-        let tag = "hench-macinput-\(UUID().uuidString)"
+        let tag = "thirdhand-macinput-\(UUID().uuidString)"
         var arguments = ["-n", "-g", "-F", "-a", name]
         if let document { arguments.append(document.path) }
-        arguments += ["--args", "-ApplePersistenceIgnoreState", "YES", "-HenchLiveTag", tag]
+        arguments += ["--args", "-ApplePersistenceIgnoreState", "YES", "-ThirdHandLiveTag", tag]
         _ = try LiveApp.run("/usr/bin/open", arguments)
         self.name = name
         self.pid = try XCTUnwrap(LiveApp.poll(timeout: 15) { LiveApp.pid(tagged: tag) }, "\(name) did not start")

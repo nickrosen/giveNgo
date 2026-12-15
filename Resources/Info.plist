@@ -3,40 +3,32 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
-    <string>Hench</string>
+    <string>Third Hand</string>
     <key>CFBundleIdentifier</key>
-    <string>com.getaero.app</string>
+    <string>com.thirdhand.app</string>
     <key>CFBundleVersion</key>
     <string>0.2.0</string>
     <key>CFBundleShortVersionString</key>
     <string>0.2.0</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
-    <key>CFBundleIconName</key>
-    <string>AppIcon</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>CFBundleExecutable</key>
-    <string>Hench</string>
+    <string>ThirdHand</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
-    <key>NSLocalNetworkUsageDescription</key>
-    <string>Hench listens for your iPhone on this network, so you can text it and allow what it asks from your phone.</string>
-    <key>NSBonjourServices</key>
-    <array>
-        <string>_hench-link._tcp</string>
-    </array>
     <key>NSAccessibilityUsageDescription</key>
-    <string>Hench needs Accessibility access to read and control other applications on your behalf.</string>
+    <string>Third Hand needs Accessibility access to read and control other applications on your behalf.</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Hench sends Apple Events to apps you ask it to work with, so it can use their own commands instead of clicking through their windows.</string>
+    <string>Third Hand sends Apple Events to apps you ask it to work with, so it can use their own commands instead of clicking through their windows.</string>
     <key>NSCalendarsFullAccessUsageDescription</key>
-    <string>Hench keeps up with your calendar so it knows your day, and adds events when you ask.</string>
+    <string>Third Hand reads and adds calendar events when a task you give it asks for them.</string>
     <key>NSRemindersFullAccessUsageDescription</key>
-    <string>Hench keeps up with your reminders so it knows what's due, and adds them when you ask.</string>
+    <string>Third Hand reads and adds reminders when a task you give it asks for them.</string>
     <key>NSContactsUsageDescription</key>
-    <string>Hench knows the people in your contacts, so it knows who you mean and how to reach them.</string>
+    <string>Third Hand looks up contacts when a task you give it needs someone's address or number.</string>
 </dict>
 </plist>

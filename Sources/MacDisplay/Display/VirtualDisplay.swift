@@ -30,7 +30,7 @@ public final class VirtualDisplay: @unchecked Sendable {
     static let serials: [UInt32] = [1, 2, 3, 4]
 
     private let lock = NSLock()
-    private let queue = DispatchQueue(label: "com.hench.sdk.virtual-display")
+    private let queue = DispatchQueue(label: "com.thirdhand.host.virtual-display")
     private var display: (object: AnyObject, info: Info)?
     private var references = 0
 
@@ -128,7 +128,7 @@ public final class VirtualDisplay: @unchecked Sendable {
         let before = Self.userDisplays()
         let taken = Set(Self.listedDisplays().map { CGDisplaySerialNumber($0) })
         for serial in Self.serials where !taken.contains(serial) {
-            guard let (object, id) = try VirtualDisplayFactory.make(name: "Hench", serial: serial, width: 1920, height: 1080, queue: queue) else {
+            guard let (object, id) = try VirtualDisplayFactory.make(name: "Third Hand", serial: serial, width: 1920, height: 1080, queue: queue) else {
                 continue
             }
             // The new display's bounds reach this process a moment after it exists.

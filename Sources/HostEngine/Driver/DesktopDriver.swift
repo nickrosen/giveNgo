@@ -197,23 +197,13 @@ public final class DesktopDriver: @unchecked Sendable {
 
     /// Run a menu command by path. The menu is read when the command runs, so nothing goes stale; it acts on the
     /// app's key window. With `settle`, the fresh snapshot is of the window an observation would read.
-    /// Press a menu command. Commands act on the app's key window, and an app in the background may have none (a
-    /// document opened behind the user's app reads Save as disabled), so with `input` the window (the given one,
-    /// else the app's) holds key focus while the item is pressed, without being raised.
-    public func runCommand(pid: Int32, path: [String], windowID: UInt32? = nil, input: InputDelivering? = nil, settle: Bool,
-                           isCancelled: @escaping @Sendable () -> Bool) throws -> Outcome {
+    public func runCommand(pid: Int32, path: [String], settle: Bool, isCancelled: @escaping @Sendable () -> Bool) throws -> Outcome {
         let started = HostClock.nowMs()
         let app = try app(pid)
-        let window = settle || input != nil ? try windowID ?? (try? app.resolveWindow()) : nil
+        let window = settle ? try app.resolveWindow() : nil
         let before = settle ? app.settleProbe() : nil
         if isCancelled() { throw HostError(.cancelled, "Cancelled; nothing was done") }
-        var channel: ChannelUse?
-        if let input, let window {
-            try input.withKeyFocus(InputTarget(pid: pid, windowID: window)) { channel = try app.runCommand(path: path) }
-        } else {
-            channel = try app.runCommand(path: path)
-        }
-        guard let channel else { throw HostError(.internalError, "The menu command did not run") }
+        let channel = try app.runCommand(path: path)
         return settled(app, pid, window, before: before, actedOn: nil, settle: settle, channel: channel, started: started,
                        isCancelled: isCancelled)
     }
@@ -305,7 +295,7 @@ public final class DesktopDriver: @unchecked Sendable {
 
 /// Run blocking accessibility and input work off Swift's cooperative threads.
 enum Blocking {
-    private static let queue = DispatchQueue(label: "com.hench.sdk.driver", qos: .userInitiated, attributes: .concurrent)
+    private static let queue = DispatchQueue(label: "com.thirdhand.host.driver", qos: .userInitiated, attributes: .concurrent)
 
     static func run<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
         try await withCheckedThrowingContinuation { continuation in

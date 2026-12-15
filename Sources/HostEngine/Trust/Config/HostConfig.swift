@@ -19,13 +19,10 @@ public struct CallerSwitch: Codable, Hashable, Sendable {
 }
 
 /// The host's effective settings: compiled defaults, overlaid by preferences, the user's settings file and
-/// managed preferences (see `HostConfigStore` and docs/hench-sdk-config.md).
+/// managed preferences (see `HostConfigStore` and docs/host-config.md).
 public struct HostConfig: Equatable, Sendable {
     /// The preferences domain administrators configure through MDM.
-    public static let domain = "com.getaero.app"
-    /// The domains of the app's earlier bundle IDs, newest first. The user's settings under the newest one that has any
-    /// are copied over once (`HostPaths.adoptLegacyPreferences`).
-    public static let legacyDomains = ["com.thirdhand.app"]
+    public static let domain = "com.thirdhand.app"
 
     /// When not empty, the only apps the host may observe or act on (bundle ids; a trailing `*` matches a prefix).
     public var allowedApps: [String] = []
@@ -49,6 +46,8 @@ public struct HostConfig: Equatable, Sendable {
     public var auditExportCommand: [String]?
     /// Record redacted training traces on this Mac. Off by default; traces never leave the Mac.
     public var tracesEnabled = false
+    /// Send anonymous usage telemetry. Off by default.
+    public var telemetryEnabled = false
     /// Stop running tasks when anyone touches the keyboard or mouse. Off by default: on a person's own Mac the
     /// host works in the background while they keep working. Turn it on for dedicated, unattended agent Macs.
     public var killSwitchOnUserInput = false

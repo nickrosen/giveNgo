@@ -36,9 +36,9 @@ public final class Clipboard: @unchecked Sendable {
         self.archiveDirectory = archiveDirectory
     }
 
-    /// `~/Library/Application Support/Hench/clipboard`.
+    /// `~/Library/Application Support/Third Hand/clipboard`.
     public static var defaultArchiveDirectory: URL {
-        URL(fileURLWithPath: PathResolver.home).appendingPathComponent("Library/Application Support/Hench/clipboard", isDirectory: true)
+        URL(fileURLWithPath: PathResolver.home).appendingPathComponent("Library/Application Support/Third Hand/clipboard", isDirectory: true)
     }
 
     /// Whether reading would be allowed silently.

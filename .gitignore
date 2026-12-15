@@ -1,16 +1,10 @@
 .build/
 .DS_Store
-Hench.app/
-# The app's earlier name; the build script moves an old copy aside.
 Third Hand.app/
 *.swp
 .swiftpm/
 
-.aero-signing-identity
 .thirdhand-signing-identity
-# The path of the Developer ID provisioning profile build.sh embeds for Hench Cloud, and profiles themselves.
-.aero-provisioning-profile
-*.provisionprofile
 
 # Local credentials and diagnostics
 .env
@@ -28,9 +22,3 @@ dist/
 
 # Benchmark results
 output/
-# Logo renders, made again by the scripts beside them; the scratch folder was for trying things out.
-design/logo/**/*.png
-design/logo/_scratch/
-
-# Vercel's link for site/.
-.vercel
