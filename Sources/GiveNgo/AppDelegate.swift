@@ -77,15 +77,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 640),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
-            window.title = "Third Hand"
+            window.title = "giveNgo"
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.appearance = NSAppearance(named: .darkAqua)
             window.backgroundColor = .black
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: MainView(chat: chat, store: chat.store, setup: self))
-            window.setFrameAutosaveName("ThirdHandMain")
-            if !window.setFrameUsingName("ThirdHandMain") { window.center() }
+            window.setFrameAutosaveName("GiveNgoMain")
+            if !window.setFrameUsingName("GiveNgoMain") { window.center() }
             mainWindow = window
         }
         mainWindow?.makeKeyAndOrderFront(nil)

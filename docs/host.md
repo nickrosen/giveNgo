@@ -1,6 +1,6 @@
 # The action host
 
-Third Hand's core: a macOS action layer that any planner (Claude, ChatGPT, Codex, our own phone app,
+giveNgo's core: a macOS action layer that any planner (Claude, ChatGPT, Codex, our own phone app,
 later an on-device model) hands bounded tasks to. It does each step through the most semantic channel the
 Mac offers, checks the end state itself, and records what it changed so the run can be cleaned up and undone.
 It is not a planner and not a chat app.
@@ -19,8 +19,8 @@ It is not a planner and not a chat app.
 | `HostEngine` | The driver (arc-cua's semantics), the channel router, tasks, checks, ledger and cleanup, policy, audit log, traces, kill switch, configuration. |
 | `MCP` | Model Context Protocol: JSON-RPC over stdio and a local Unix socket, tools, cancellation, tasks. |
 | `HostServer` | The host's MCP tools, wired to the engine. |
-| `thirdhand-host` | Command-line entry for development: `mcp` (stdio), `serve` (socket), `bridge`, `status`, `tools`. Runs under the terminal's permissions. |
-| `ThirdHand` | The app. It hosts the server so the host runs under the app's permissions; `ThirdHand mcp` is the bridge planners start. |
+| `givengo-host` | Command-line entry for development: `mcp` (stdio), `serve` (socket), `bridge`, `status`, `tools`. Runs under the terminal's permissions. |
+| `GiveNgo` | The app. It hosts the server so the host runs under the app's permissions; `GiveNgo mcp` is the bridge planners start. |
 
 Dependencies point down only: `HostKit` ← `MacSystem` ← each `Mac*` module ← `HostEngine` ← `HostServer`.
 `Mac*` modules never import each other; when one needs another's work (MacAX needs input for a click with no
@@ -29,20 +29,20 @@ accessibility action), it takes a `HostKit` protocol (`InputDelivering`, `Ledger
 ## Running it
 
 The host always runs inside the signed app, where macOS has granted Accessibility, Screen Recording and the rest
-to Third Hand. A planner never needs permissions of its own: it starts the bridge, which relays MCP between its
-standard input and output and the app's socket (`~/Library/Application Support/Third Hand/Host/mcp.sock`, mode 0600), and
+to giveNgo. A planner never needs permissions of its own: it starts the bridge, which relays MCP between its
+standard input and output and the app's socket (`~/Library/Application Support/giveNgo/Host/mcp.sock`, mode 0600), and
 starts the app with `--host` (no windows, no Dock icon) when it is not running. The socket accepts only processes
 of the same user signed by the app's own team.
 
 ```sh
 # Claude Code
-claude mcp add third-hand -- "/path/to/Third Hand.app/Contents/MacOS/ThirdHand" mcp
+claude mcp add givengo -- "/path/to/giveNgo.app/Contents/MacOS/GiveNgo" mcp
 # Any MCP client: the command is the same
-"/path/to/Third Hand.app/Contents/MacOS/ThirdHand" mcp
+"/path/to/giveNgo.app/Contents/MacOS/GiveNgo" mcp
 ```
 
-For development, `swift build --product thirdhand-host` and `.build/debug/thirdhand-host mcp` run the host in the
-terminal's own process, with the terminal's permissions; `thirdhand-host tools` lists the operations.
+For development, `swift build --product givengo-host` and `.build/debug/givengo-host mcp` run the host in the
+terminal's own process, with the terminal's permissions; `givengo-host tools` lists the operations.
 
 ## What planners get
 
@@ -92,14 +92,14 @@ global screen points (`HostKit.Point`, top-left origin).
   unavoidable, bound it and say why.
 - Anything that changes the Mac reports a `LedgerEntry` with an `Undo` when it can be reversed.
 - Never log secrets or screen contents to the unified log (`HostLog`). The audit log and traces redact.
-- Never drive Terminal apps, Third Hand itself, or security prompts (SecurityAgent, loginwindow, TCC dialogs).
+- Never drive Terminal apps, giveNgo itself, or security prompts (SecurityAgent, loginwindow, TCC dialogs).
 - Comments say why, not what. Keep public APIs small and documented with one-line `///` comments.
 
 ## Tests
 
 - `swift test --filter <Module>Tests` must pass with no permissions and no apps touched.
-- Live tests drive real apps. They run only with `THIRDHAND_LIVE=1` (`XCTSkipUnless`). Tests that take the
-  foreground or move the user's pointer also need `THIRDHAND_LIVE_FOREGROUND=1`.
+- Live tests drive real apps. They run only with `GIVENGO_LIVE=1` (`XCTSkipUnless`). Tests that take the
+  foreground or move the user's pointer also need `GIVENGO_LIVE_FOREGROUND=1`.
 - Live tests start their own app instance (`open -n -g -F`, a temporary document, window restoration off),
   target it by pid, and quit it afterwards. They never touch the user's documents, windows or settings, and
   they restore the clipboard if they change it. Finder is read-only.

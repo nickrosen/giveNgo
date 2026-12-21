@@ -4,7 +4,7 @@ import HostKit
 import MCP
 
 /// The host's MCP server: every engine operation as a tool, plus the task tools. One per process; the app
-/// listens on the local socket, `thirdhand-host mcp` serves standard input and output.
+/// listens on the local socket, `givengo-host mcp` serves standard input and output.
 public final class HostServer: @unchecked Sendable {
     public static let version = HostVersion.current
 
@@ -15,7 +15,7 @@ public final class HostServer: @unchecked Sendable {
 
     public init(host: ActionHost, remote: Bool = false) {
         self.host = host
-        var configuration = MCPServer.Configuration(name: "third-hand", version: HostServer.version, title: "Third Hand",
+        var configuration = MCPServer.Configuration(name: "givengo", version: HostServer.version, title: "giveNgo",
                                                     instructions: HostServer.instructions)
         configuration.serialScope = .server
         server = MCPServer(configuration: configuration)
@@ -53,7 +53,7 @@ public final class HostServer: @unchecked Sendable {
     }
 
     static let instructions = """
-    Third Hand acts on this Mac for you, in the background: the user's pointer, front app and windows stay as they are.
+    giveNgo acts on this Mac for you, in the background: the user's pointer, front app and windows stay as they are.
 
     Hand it whole tasks with run_task: a goal, the steps (each an operation below, with arguments), the checks that prove \
     the task is done, and the risks it may take (delete, send, purchase, close). The host runs each step through the most \

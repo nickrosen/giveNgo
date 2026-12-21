@@ -134,13 +134,13 @@ final class TaskRunner: ActionLayer {
     }
 
     private func runAgent() async throws {
-        guard AXIsProcessTrusted() else { throw ControllerError.invalid("Enable Accessibility for Third Hand in System Settings.") }
+        guard AXIsProcessTrusted() else { throw ControllerError.invalid("Enable Accessibility for giveNgo in System Settings.") }
         try checkFocus()
         let debugPort = background ? await ElectronDetector.findDebugPort(pid: target.pid) : nil
         if background, debugPort == nil {
             // arc-cua finds the window itself, including a minimized one or a hidden app's.
             guard let driver = await ArcDriver.connect() else {
-                throw ControllerError.invalid("Background control needs arc-cua, which couldn't start. Run the task on screen, or see ~/Library/Logs/Third Hand arc-cua.log.")
+                throw ControllerError.invalid("Background control needs arc-cua, which couldn't start. Run the task on screen, or see ~/Library/Logs/giveNgo arc-cua.log.")
             }
             try checkFocus()
             arc = driver
@@ -232,7 +232,7 @@ final class TaskRunner: ActionLayer {
         return elements.filter { ids.contains(String($0.id)) }
     }
 
-    /// `defaults write com.thirdhand.app Ultrafast -bool YES`: Jev drives background tasks directly (experiment).
+    /// `defaults write com.givengo.app Ultrafast -bool YES`: Jev drives background tasks directly (experiment).
     /// A line break typed into a terminal runs what precedes it, bypassing the one-command-per-Return rule.
     nonisolated static func submitsLines(_ text: String?) -> Bool {
         text?.unicodeScalars.contains { CharacterSet.newlines.contains($0) } ?? false
@@ -240,7 +240,7 @@ final class TaskRunner: ActionLayer {
 
     nonisolated static var ultrafastEnabled: Bool { UserDefaults.standard.bool(forKey: "Ultrafast") }
     nonisolated static let maxFastActions = 15
-    /// `defaults write com.thirdhand.app DebugGrounding -bool YES` logs target and candidate labels locally.
+    /// `defaults write com.givengo.app DebugGrounding -bool YES` logs target and candidate labels locally.
     nonisolated static var debugGrounding: Bool { UserDefaults.standard.bool(forKey: "DebugGrounding") }
     /// Short settles for the ultrafast loop: it re-reads the page every cycle and Jev can choose to wait.
     private var fastSettle = false
@@ -441,7 +441,7 @@ final class TaskRunner: ActionLayer {
                     guard let chosen else {
                         let reason = "No \(step.action == "type" ? "editable field" : "clickable control") labelled \"\(label)\" is on screen."
                         if enableOCR(reason) { continue }
-                        let permission = useOCR || CGPreflightScreenCaptureAccess() ? "" : " Enable Screen Recording for Third Hand to read unlabeled screen text."
+                        let permission = useOCR || CGPreflightScreenCaptureAccess() ? "" : " Enable Screen Recording for giveNgo to read unlabeled screen text."
                         return StepOutcome(status: "blocked", detail: reason + permission + " Use a label from the current screen, or scroll or open a menu first.", elements: latest)
                     }
                     if step.action == "type" {
@@ -664,7 +664,7 @@ final class TaskRunner: ActionLayer {
                 try await Task.sleep(nanoseconds: 250_000_000)
             }
         }
-        guard let result else { throw ControllerError.invalid("\(target.name) has no window Third Hand can reach.") }
+        guard let result else { throw ControllerError.invalid("\(target.name) has no window giveNgo can reach.") }
         return try await observation(from: result, arc: arc)
     }
 

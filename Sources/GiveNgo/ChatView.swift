@@ -56,7 +56,7 @@ private struct SetupBanner: View {
     var body: some View {
         HStack(spacing: 10) {
             Circle().fill(Color.yellow).frame(width: 7, height: 7)
-            Text("Finish setup to let Third Hand control apps").font(.system(size: 13))
+            Text("Finish setup to let giveNgo control apps").font(.system(size: 13))
             Spacer()
             Button("Finish Setup") { setup.showSetup() }.buttonStyle(PillButtonStyle())
         }
@@ -92,7 +92,7 @@ private struct SettingsView: View {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Settings").font(.system(size: 20, weight: .semibold))
-                    Text(setup.isReady ? "Ready when you are." : "Finish these to let Third Hand control apps.")
+                    Text(setup.isReady ? "Ready when you are." : "Finish these to let giveNgo control apps.")
                         .font(.system(size: 13)).foregroundStyle(Theme.secondary)
                 }
 
@@ -133,7 +133,7 @@ private struct SettingsView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Screen reading stays on-device. ChatGPT plans each step and writes any text; Jev finds the control. Your request and screen text are sent to OpenAI and TypeSafe.")
-                    Text("If macOS asks you to quit and reopen after enabling access, reopen this copy of Third Hand.")
+                    Text("If macOS asks you to quit and reopen after enabling access, reopen this copy of giveNgo.")
                     Button("Show App in Finder") { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
                         .buttonStyle(.plain).foregroundStyle(Theme.accent)
                 }
@@ -183,7 +183,7 @@ private struct Sidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Third Hand").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.secondary)
+                Text("giveNgo").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.secondary)
                 Spacer()
                 Button { chat.newThread() } label: {
                     Image(systemName: "square.and.pencil").font(.system(size: 13, weight: .medium))
@@ -354,7 +354,7 @@ private struct MessageRow: View {
     }
 
     private var title: String {
-        message.role == .user ? "You" : message.app?.name ?? "Third Hand"
+        message.role == .user ? "You" : message.app?.name ?? "giveNgo"
     }
 
     @ViewBuilder private var avatar: some View {
@@ -631,7 +631,7 @@ private struct RelaunchCard: View {
                 Image(systemName: "arrow.clockwise").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent)
                 Text("Relaunch \(name) for background control?").font(.system(size: 13, weight: .semibold))
             }
-            Text("\(name) will quit and reopen with a local debugging connection, so Third Hand can work in it without taking over your screen. Anything playing or unsaved in \(name) stops. While it's open this way, other apps on this Mac could connect to it too.")
+            Text("\(name) will quit and reopen with a local debugging connection, so giveNgo can work in it without taking over your screen. Anything playing or unsaved in \(name) stops. While it's open this way, other apps on this Mac could connect to it too.")
                 .font(.system(size: 12)).foregroundStyle(Theme.secondary).lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {

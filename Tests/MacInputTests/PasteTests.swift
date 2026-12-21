@@ -30,11 +30,11 @@ final class PasteTests: XCTestCase {
     var pasteboard: NSPasteboard!
     var directory: URL!
     let ledger = RecordingLedger()
-    let rich = NSPasteboard.PasteboardType("com.thirdhand.test.rich")
+    let rich = NSPasteboard.PasteboardType("com.givengo.test.rich")
 
     override func setUpWithError() throws {
-        pasteboard = NSPasteboard(name: NSPasteboard.Name("com.thirdhand.test.\(UUID().uuidString)"))
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("thirdhand-macinput-\(UUID().uuidString)")
+        pasteboard = NSPasteboard(name: NSPasteboard.Name("com.givengo.test.\(UUID().uuidString)"))
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent("givengo-macinput-\(UUID().uuidString)")
         let first = NSPasteboardItem()
         first.setString("the user's text", forType: .string)
         first.setData(Data([1, 2, 3]), forType: rich)

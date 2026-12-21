@@ -1,5 +1,5 @@
 import XCTest
-@testable import ThirdHand
+@testable import GiveNgo
 
 final class RunProgressTests: XCTestCase {
     private func control(id: Int = 1, label: String = "Search", value: String = "", focused: Bool = false) -> AccessibilityElement {

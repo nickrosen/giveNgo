@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key>
-    <string>Third Hand</string>
+    <string>giveNgo</string>
     <key>CFBundleIdentifier</key>
-    <string>com.thirdhand.app</string>
+    <string>com.givengo.app</string>
     <key>CFBundleVersion</key>
     <string>0.2.0</string>
     <key>CFBundleShortVersionString</key>
@@ -15,20 +15,20 @@
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>CFBundleExecutable</key>
-    <string>ThirdHand</string>
+    <string>GiveNgo</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
     <key>NSAccessibilityUsageDescription</key>
-    <string>Third Hand needs Accessibility access to read and control other applications on your behalf.</string>
+    <string>giveNgo needs Accessibility access to read and control other applications on your behalf.</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>Third Hand sends Apple Events to apps you ask it to work with, so it can use their own commands instead of clicking through their windows.</string>
+    <string>giveNgo sends Apple Events to apps you ask it to work with, so it can use their own commands instead of clicking through their windows.</string>
     <key>NSCalendarsFullAccessUsageDescription</key>
-    <string>Third Hand reads and adds calendar events when a task you give it asks for them.</string>
+    <string>giveNgo reads and adds calendar events when a task you give it asks for them.</string>
     <key>NSRemindersFullAccessUsageDescription</key>
-    <string>Third Hand reads and adds reminders when a task you give it asks for them.</string>
+    <string>giveNgo reads and adds reminders when a task you give it asks for them.</string>
     <key>NSContactsUsageDescription</key>
-    <string>Third Hand looks up contacts when a task you give it needs someone's address or number.</string>
+    <string>giveNgo looks up contacts when a task you give it needs someone's address or number.</string>
 </dict>
 </plist>

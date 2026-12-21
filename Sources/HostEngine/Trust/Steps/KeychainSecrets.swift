@@ -15,14 +15,14 @@ public struct KeychainSecrets: SecretStore {
     public let refusedServicePrefixes: [String]
 
     /// Refuses services starting with any of these prefixes, so tasks cannot read the host's own items.
-    public init(refusedServicePrefixes: [String] = ["com.thirdhand."]) {
+    public init(refusedServicePrefixes: [String] = ["com.givengo."]) {
         self.refusedServicePrefixes = refusedServicePrefixes
     }
 
     /// The generic password for `service` and `account`, without ever prompting.
     public func password(service: String, account: String) throws -> String {
         if refusedServicePrefixes.contains(where: { service.lowercased().hasPrefix($0.lowercased()) }) {
-            throw HostError(.policyDenied, "Third Hand's own Keychain items cannot be used as task inputs")
+            throw HostError(.policyDenied, "giveNgo's own Keychain items cannot be used as task inputs")
         }
         // A prompt would appear while a task runs unattended, so fail instead.
         let context = LAContext()

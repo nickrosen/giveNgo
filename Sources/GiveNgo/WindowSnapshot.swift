@@ -49,7 +49,7 @@ struct WindowSnapshot {
 
     static func capture(pid: pid_t) async throws -> WindowSnapshot {
         guard CGPreflightScreenCaptureAccess() else {
-            throw ControllerError.invalid("Enable Screen Recording for Third Hand in System Settings, then relaunch to read screen text locally.")
+            throw ControllerError.invalid("Enable Screen Recording for giveNgo in System Settings, then relaunch to read screen text locally.")
         }
         guard let front = frontWindow(pid: pid) else { throw ControllerError.invalid("No visible target window") }
         let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)

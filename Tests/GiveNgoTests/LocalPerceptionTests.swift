@@ -1,6 +1,6 @@
 import XCTest
 import AppKit
-@testable import ThirdHand
+@testable import GiveNgo
 
 @MainActor
 final class LocalPerceptionTests: XCTestCase {

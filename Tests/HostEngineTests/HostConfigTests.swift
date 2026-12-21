@@ -97,8 +97,8 @@ final class HostConfigTests: XCTestCase {
         XCTAssertEqual(config.rawInputToolsEnabled, CallerSwitch(true))
         try ConfigKey.rawInputToolsEnabled.apply(["remote": false], to: &config)
         XCTAssertEqual(config.rawInputToolsEnabled, CallerSwitch(local: true, remote: false))
-        try ConfigKey.auditExportCommand.apply("logger -t thirdhand", to: &config)
-        XCTAssertEqual(config.auditExportCommand, ["/bin/sh", "-c", "logger -t thirdhand"])
+        try ConfigKey.auditExportCommand.apply("logger -t givengo", to: &config)
+        XCTAssertEqual(config.auditExportCommand, ["/bin/sh", "-c", "logger -t givengo"])
         try ConfigKey.auditExportCommand.apply(["/usr/bin/logger", "-t", "x"], to: &config)
         XCTAssertEqual(config.auditExportCommand, ["/usr/bin/logger", "-t", "x"])
         try ConfigKey.killSwitchHotkey.apply("CTRL+SHIFT+ESCAPE", to: &config)
@@ -131,7 +131,7 @@ final class HostConfigTests: XCTestCase {
 
     func testManagedPreferencesReadsCFPreferencesWithoutWriting() {
         // A domain nobody uses: reads return nothing and nothing is created.
-        let preferences = ManagedPreferences(domain: "com.thirdhand.tests.\(UUID().uuidString)")
+        let preferences = ManagedPreferences(domain: "com.givengo.tests.\(UUID().uuidString)")
         XCTAssertNil(preferences.value(forKey: "ShellEnabled"))
         XCTAssertFalse(preferences.isForced("ShellEnabled"))
     }

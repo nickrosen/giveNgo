@@ -1,5 +1,5 @@
 import XCTest
-@testable import ThirdHand
+@testable import GiveNgo
 
 /// ArcDriver against a fake MCP server: a small Python script that answers by tool name and logs every
 /// message it reads, so tests can check replies, errors, cancellation, server exit and timeouts.

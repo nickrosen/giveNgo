@@ -87,7 +87,7 @@ final class ThreadStore: ObservableObject {
                 for index in thread.messages.indices where [.queued, .running, .waiting].contains(thread.messages[index].state) {
                     thread.messages[index].state = .stopped
                     thread.messages[index].status = nil
-                    thread.messages[index].text = "Stopped when Third Hand quit."
+                    thread.messages[index].text = "Stopped when giveNgo quit."
                 }
                 return thread
             }
@@ -97,7 +97,7 @@ final class ThreadStore: ObservableObject {
 
     nonisolated static var defaultURL: URL? {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("Third Hand/threads.json")
+            .appendingPathComponent("giveNgo/threads.json")
     }
 
     nonisolated static func setAside(_ url: URL) {

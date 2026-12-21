@@ -2,11 +2,11 @@ import Foundation
 
 /// Where the host keeps its state. Every store also takes an explicit root, so tests never touch these.
 public enum HostPaths {
-    /// ~/Library/Application Support/Third Hand, shared with the app.
+    /// ~/Library/Application Support/giveNgo, shared with the app.
     public static var supportDirectory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        return base.appendingPathComponent("Third Hand", isDirectory: true)
+        return base.appendingPathComponent("giveNgo", isDirectory: true)
     }
 
     public static var ledgers: URL { supportDirectory.appendingPathComponent("ledgers", isDirectory: true) }

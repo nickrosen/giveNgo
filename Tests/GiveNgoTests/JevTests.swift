@@ -1,6 +1,6 @@
 import XCTest
 import ApplicationServices
-@testable import ThirdHand
+@testable import GiveNgo
 
 private func control(_ id: Int, _ role: String, _ label: String = "Control", value: String? = nil,
                      enabled: Bool = true, focused: Bool = false, source: String = "accessibility") -> AccessibilityElement {

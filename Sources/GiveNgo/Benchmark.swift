@@ -16,9 +16,9 @@ final class Benchmark {
 
     static var specURL: URL? {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("Third Hand/benchmark.json")
+            .appendingPathComponent("giveNgo/benchmark.json")
     }
-    static let resultsURL = URL(fileURLWithPath: NSHomeDirectory() + "/Desktop/thirdhand-bench.jsonl")
+    static let resultsURL = URL(fileURLWithPath: NSHomeDirectory() + "/Desktop/givengo-bench.jsonl")
 
     static let sample = Spec(tasks: [
         .init(app: "Spotify", prompt: "search for Daft Punk"),
@@ -106,7 +106,7 @@ final class Benchmark {
             return sorted.count % 2 == 1 ? sorted[sorted.count / 2] : (sorted[sorted.count / 2 - 1] + sorted[sorted.count / 2]) / 2
         }
         func mean(_ xs: [Double]) -> Double { xs.isEmpty ? 0 : xs.reduce(0, +) / Double(xs.count) }
-        return String(format: "Benchmark (%@): %d/%d done · median %.1fs · codex %.1f calls · jev %.1f calls · %.1f actions. Results in ~/Desktop/thirdhand-bench.jsonl",
+        return String(format: "Benchmark (%@): %d/%d done · median %.1fs · codex %.1f calls · jev %.1f calls · %.1f actions. Results in ~/Desktop/givengo-bench.jsonl",
                       variant, done.count, rows.count, median(values("total_ms")) / 1000,
                       mean(values("codex_calls")), mean(values("jev_calls")), mean(values("actions")))
     }

@@ -39,9 +39,9 @@ final class CodexClient {
     nonisolated static let endpoint = URL(string: "https://api.openai.com/v1/responses")!
     nonisolated static let modelsEndpoint = URL(string: "https://api.openai.com/v1/models")!
     nonisolated static let strongModel = "gpt-6-sol"
-    /// A fixed model from `defaults write com.thirdhand.app CodexModel <model>` pins the planner model and disables escalation.
+    /// A fixed model from `defaults write com.givengo.app CodexModel <model>` pins the planner model and disables escalation.
     nonisolated static var modelOverride: String? { UserDefaults.standard.string(forKey: "CodexModel") }
-    /// A fixed effort from `defaults write com.thirdhand.app CodexEffort <effort>` pins the planner effort and disables escalation.
+    /// A fixed effort from `defaults write com.givengo.app CodexEffort <effort>` pins the planner effort and disables escalation.
     nonisolated static var effortOverride: String? { UserDefaults.standard.string(forKey: "CodexEffort") }
     /// Efforts the backend rejected (for example an unsupported level); later requests use "low" instead.
     private static var rejectedEfforts: Set<String> = []
@@ -190,12 +190,12 @@ final class CodexClient {
         if let message = planMessage(code: code, param: error?["param"] as? String) {
             return CodexServiceError(status: status, message: message)
         }
-        let messages = [401: "ChatGPT session expired. Sign in again in Third Hand setup.",
+        let messages = [401: "ChatGPT session expired. Sign in again in giveNgo setup.",
                         403: "Your ChatGPT account cannot use this model for third-party apps.",
                         429: "ChatGPT usage limit reached. Check ChatGPT Settings → Usage.",
                         503: "ChatGPT plan usage is temporarily unavailable. Try again shortly."]
         let fallback = detail.isEmpty
-            ? "ChatGPT returned \(status). Model access for Third Hand may have changed."
+            ? "ChatGPT returned \(status). Model access for giveNgo may have changed."
             : "ChatGPT returned \(status): \(detail.prefix(200))"
         return CodexServiceError(status: status, message: messages[status] ?? fallback)
     }
@@ -206,11 +206,11 @@ final class CodexClient {
         case "subscription_sharing_user_not_eligible":
             return "This ChatGPT account or workspace can't use its plan in third-party apps."
         case "subscription_sharing_usage_limit_exceeded":
-            return "Third Hand reached its ChatGPT usage limit. Raise it or wait in ChatGPT Settings → Usage."
+            return "giveNgo reached its ChatGPT usage limit. Raise it or wait in ChatGPT Settings → Usage."
         case "subscription_sharing_unsupported_capability":
             return "ChatGPT plan usage doesn't support a request feature" + (param.map { " (\($0))" } ?? "") + "."
         case "subscription_sharing_invalid_user":
-            return "ChatGPT session expired. Sign in again in Third Hand setup."
+            return "ChatGPT session expired. Sign in again in giveNgo setup."
         default: return nil
         }
     }

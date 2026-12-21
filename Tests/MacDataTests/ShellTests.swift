@@ -49,12 +49,12 @@ final class ShellTests: XCTestCase {
     }
 
     func testHostSecretsDoNotReachChildren() async throws {
-        setenv("THIRDHAND_TEST_TOKEN", "do-not-leak", 1)
-        defer { unsetenv("THIRDHAND_TEST_TOKEN") }
+        setenv("GIVENGO_TEST_TOKEN", "do-not-leak", 1)
+        defer { unsetenv("GIVENGO_TEST_TOKEN") }
         let scrubbed = try await shell.run(["/usr/bin/env"])
         XCTAssertFalse(scrubbed.stdout.contains("do-not-leak"))
-        let explicit = try await shell.run(["/usr/bin/env"], env: ["THIRDHAND_TEST_TOKEN": "given"])
-        XCTAssertTrue(explicit.stdout.contains("THIRDHAND_TEST_TOKEN=given"))
+        let explicit = try await shell.run(["/usr/bin/env"], env: ["GIVENGO_TEST_TOKEN": "given"])
+        XCTAssertTrue(explicit.stdout.contains("GIVENGO_TEST_TOKEN=given"))
     }
 
     func testOutputLimitsTruncateEachStream() async throws {
@@ -81,7 +81,7 @@ final class ShellTests: XCTestCase {
     func testBareNamesAreFoundOnPathAndMissingOnesFail() async throws {
         let result = try await shell.run(["echo", "found"])
         XCTAssertEqual(result.stdout, "found\n")
-        await assertHostError(.notFound) { try await self.shell.run(["thirdhand-no-such-tool"]) }
+        await assertHostError(.notFound) { try await self.shell.run(["givengo-no-such-tool"]) }
     }
 
     func testTimeoutKillsTheWholeProcessGroup() async throws {

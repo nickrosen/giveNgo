@@ -1,5 +1,5 @@
 import XCTest
-@testable import ThirdHand
+@testable import GiveNgo
 
 final class ArcDriverTests: XCTestCase {
     /// An observe result shaped like arc-cua's: a table row holding a title and a Play button.

@@ -1,6 +1,6 @@
 import XCTest
 import ApplicationServices
-@testable import ThirdHand
+@testable import GiveNgo
 
 @MainActor
 final class ControllerTests: XCTestCase {

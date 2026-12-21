@@ -1,6 +1,6 @@
 import AppKit
 import XCTest
-@testable import ThirdHand
+@testable import GiveNgo
 
 @MainActor
 final class ChatTests: XCTestCase {

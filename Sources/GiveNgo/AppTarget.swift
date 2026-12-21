@@ -31,7 +31,7 @@ struct AppTarget {
         return make(from: frontApp)
     }
 
-    /// A target for any running app except Third Hand itself and system security UI.
+    /// A target for any running app except giveNgo itself and system security UI.
     static func make(from app: NSRunningApplication) -> AppTarget? {
         guard let bundleId = app.bundleIdentifier, !ignoredBundles.contains(bundleId), !app.isTerminated else {
             Log.info("AppTarget: filtered out (self or system: \(app.bundleIdentifier ?? "nil"))")

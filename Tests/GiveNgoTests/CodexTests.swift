@@ -1,6 +1,6 @@
 import CryptoKit
 import XCTest
-@testable import ThirdHand
+@testable import GiveNgo
 
 private func jwt(_ claims: [String: Any]) -> String {
     let payload = try! JSONSerialization.data(withJSONObject: claims)
@@ -98,7 +98,7 @@ final class CodexAuthTests: XCTestCase {
         let items = Dictionary(uniqueKeysWithValues: URLComponents(url: url, resolvingAgainstBaseURL: false)!.queryItems!.map { ($0.name, $0.value!) })
         XCTAssertEqual(url.absoluteString.components(separatedBy: "?")[0], "https://auth.openai.com/api/accounts/authorize")
         XCTAssertEqual(items["client_id"], "dynamic_agent_client", "First sign-in registers dynamically")
-        XCTAssertEqual(items["agent_name_hint"], "Third Hand")
+        XCTAssertEqual(items["agent_name_hint"], "giveNgo")
         XCTAssertEqual(items["ext_agent_host_id"], "urn:uuid:h1")
         XCTAssertEqual(items["redirect_uri"], "http://127.0.0.1:1455/auth/callback")
         XCTAssertEqual(items["scope"], "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct")

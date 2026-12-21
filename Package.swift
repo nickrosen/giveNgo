@@ -1,7 +1,7 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
-// Third Hand's action host: a macOS layer that planners hand tasks to.
+// giveNgo's action host: a macOS layer that planners hand tasks to.
 // Each step goes down a channel ladder (data APIs and shell, app scripting,
 // accessibility, per-process input, foreground input, vision), is checked, and
 // is recorded in a ledger so the run can be cleaned up and undone.
@@ -17,10 +17,10 @@ import PackageDescription
 //   MCP           Model Context Protocol over stdio and a local socket
 //   HostServer    the host's MCP tools
 let package = Package(
-    name: "ThirdHand",
+    name: "GiveNgo",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "thirdhand-host", targets: ["thirdhand-host"]),
+        .executable(name: "givengo-host", targets: ["givengo-host"]),
         .library(name: "HostServer", targets: ["HostServer"]),
     ],
     targets: [
@@ -38,10 +38,10 @@ let package = Package(
         ),
         .target(name: "MCP", dependencies: ["HostKit"], path: "Sources/MCP"),
         .target(name: "HostServer", dependencies: ["HostKit", "HostEngine", "MCP"], path: "Sources/HostServer"),
-        .executableTarget(name: "thirdhand-host", dependencies: ["HostServer"], path: "Sources/thirdhand-host"),
-        .executableTarget(name: "ThirdHand", dependencies: ["HostServer", "HostEngine", "MCP"], path: "Sources/ThirdHand"),
+        .executableTarget(name: "givengo-host", dependencies: ["HostServer"], path: "Sources/givengo-host"),
+        .executableTarget(name: "GiveNgo", dependencies: ["HostServer", "HostEngine", "MCP"], path: "Sources/GiveNgo"),
 
-        .testTarget(name: "ThirdHandTests", dependencies: ["ThirdHand"]),
+        .testTarget(name: "GiveNgoTests", dependencies: ["GiveNgo"]),
         .testTarget(name: "HostKitTests", dependencies: ["HostKit"]),
         .testTarget(name: "MacSystemTests", dependencies: ["MacSystem"]),
         .testTarget(name: "MacAXTests", dependencies: ["MacAX"]),

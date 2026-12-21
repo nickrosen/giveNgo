@@ -5,18 +5,18 @@ import HostKit
 import HostServer
 import MCP
 
-// thirdhand-host: the action host from a terminal.
+// givengo-host: the action host from a terminal.
 //
-//   thirdhand-host mcp              serve MCP on standard input and output, in this process
-//   thirdhand-host serve [--socket PATH]   serve MCP on the local socket, in this process
-//   thirdhand-host bridge [--socket PATH] [--app NAME]   relay standard input and output to the app's socket
-//   thirdhand-host status           print what the host can do on this Mac
-//   thirdhand-host tools            list the host's operations
+//   givengo-host mcp              serve MCP on standard input and output, in this process
+//   givengo-host serve [--socket PATH]   serve MCP on the local socket, in this process
+//   givengo-host bridge [--socket PATH] [--app NAME]   relay standard input and output to the app's socket
+//   givengo-host status           print what the host can do on this Mac
+//   givengo-host tools            list the host's operations
 //
 // In-process commands run under this terminal's permissions; the app runs the host under its own.
 
 let usage = """
-usage: thirdhand-host mcp | serve [--socket PATH] | bridge [--socket PATH] [--app NAME] | status | tools
+usage: givengo-host mcp | serve [--socket PATH] | bridge [--socket PATH] [--app NAME] | status | tools
 """
 
 func option(_ name: String, in arguments: [String]) -> String? {
@@ -67,7 +67,7 @@ case "serve":
         do {
             try server.listen(path: option("--socket", in: arguments) ?? UnixSocketServer.defaultPath, policy: .sameUser)
         } catch {
-            FileHandle.standardError.write(Data("thirdhand-host: \(error)\n".utf8))
+            FileHandle.standardError.write(Data("givengo-host: \(error)\n".utf8))
             return 1
         }
         while true { try? await Task.sleep(nanoseconds: 3_600_000_000_000) }
@@ -75,7 +75,7 @@ case "serve":
 case "bridge":
     runWithMainLoop {
         let socket = option("--socket", in: arguments) ?? UnixSocketServer.defaultPath
-        await MCPBridge.run(socketPath: socket, startHost: MCPBridge.launchApp(option("--app", in: arguments) ?? "Third Hand"))
+        await MCPBridge.run(socketPath: socket, startHost: MCPBridge.launchApp(option("--app", in: arguments) ?? "giveNgo"))
         return 0
     }
 case "status":

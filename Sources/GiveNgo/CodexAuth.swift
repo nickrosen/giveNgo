@@ -30,7 +30,7 @@ enum CodexAuth {
     nonisolated static let jwksEndpoint = issuer + "/.well-known/jwks.json"
     /// First sign-in registers with this client ID; OpenAI returns the issued one in the callback.
     nonisolated static let registrationClientID = "dynamic_agent_client"
-    nonisolated static let agentName = "Third Hand"
+    nonisolated static let agentName = "giveNgo"
     nonisolated static let resource = "https://api.openai.com/v1"
     nonisolated static let planScope = "chatgpt.tokens.use.direct"
     nonisolated static let scope = "openid profile email offline_access resource.invoke " + planScope
@@ -129,7 +129,7 @@ enum CodexAuth {
         if previous == nil || raw["scope"] != nil {
             let granted = (raw["scope"] as? String ?? "").split(separator: " ").map(String.init)
             guard granted.contains(planScope) else {
-                throw CodexAuthError(message: "ChatGPT plan usage was not enabled for Third Hand. Sign in again and allow it, or check that your plan supports third-party apps.")
+                throw CodexAuthError(message: "ChatGPT plan usage was not enabled for giveNgo. Sign in again and allow it, or check that your plan supports third-party apps.")
             }
         }
         guard let refresh = raw["refresh_token"] as? String ?? previous?.refresh else {
@@ -201,7 +201,7 @@ enum CodexAuth {
             try await server.callback()
         }
         guard let clientID = callback.clientID ?? known else {
-            throw CodexAuthError(message: "ChatGPT did not register Third Hand. Try signing in again.")
+            throw CodexAuthError(message: "ChatGPT did not register giveNgo. Try signing in again.")
         }
         let tokens = try await requestTokens(["grant_type": "authorization_code", "code": callback.code,
                                               "redirect_uri": redirectURI, "code_verifier": pkce.verifier],
@@ -231,7 +231,7 @@ enum IDToken {
 
     nonisolated static func verify(_ token: String, clientID: String, nonce: String?, keys: KeyProvider,
                                    now: Date = Date()) async throws -> [String: Any] {
-        let invalid = CodexAuthError(message: "ChatGPT returned an identity token Third Hand could not verify. Sign in again.")
+        let invalid = CodexAuthError(message: "ChatGPT returned an identity token giveNgo could not verify. Sign in again.")
         let parts = token.split(separator: ".", omittingEmptySubsequences: false)
         let header = CodexAuth.claims(token, segment: 0)
         guard parts.count == 3, header["alg"] as? String == "RS256",
@@ -350,7 +350,7 @@ struct OAuthCallback: Equatable {
 /// Minimal loopback HTTP listener for the OAuth redirect.
 final class CodexCallbackServer: @unchecked Sendable {
     private let state: String
-    private let queue = DispatchQueue(label: "thirdhand.codex-callback")
+    private let queue = DispatchQueue(label: "givengo.codex-callback")
     private var listener: NWListener?
     private var result: Result<OAuthCallback, Error>?
     private var waiter: CheckedContinuation<OAuthCallback, Error>?
@@ -421,7 +421,7 @@ final class CodexCallbackServer: @unchecked Sendable {
             let request = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
             let (status, message, outcome) = Self.evaluate(request: request, state: self.state)
             if let outcome { self.finish(outcome) }
-            let html = "<!doctype html><meta charset=utf-8><title>Third Hand</title><body style=\"font:15px -apple-system;padding:40px\">\(message)</body>"
+            let html = "<!doctype html><meta charset=utf-8><title>giveNgo</title><body style=\"font:15px -apple-system;padding:40px\">\(message)</body>"
             let response = "HTTP/1.1 \(status)\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: \(html.utf8.count)\r\nConnection: close\r\n\r\n\(html)"
             connection.send(content: Data(response.utf8), completion: .contentProcessed { _ in connection.cancel() })
         }
@@ -439,13 +439,13 @@ final class CodexCallbackServer: @unchecked Sendable {
             return ("200 OK", "Sign-in failed. You can close this tab.", .failure(CodexAuthError(message: "ChatGPT sign-in failed: \(detail.prefix(200))")))
         }
         guard items["state"] == state else {
-            return ("400 Bad Request", "Sign-in could not be verified. Start again from Third Hand.",
+            return ("400 Bad Request", "Sign-in could not be verified. Start again from giveNgo.",
                     .failure(CodexAuthError(message: "ChatGPT sign-in could not be verified. Try again.")))
         }
         guard let code = items["code"], !code.isEmpty else {
-            return ("400 Bad Request", "Sign-in failed. Start again from Third Hand.",
+            return ("400 Bad Request", "Sign-in failed. Start again from giveNgo.",
                     .failure(CodexAuthError(message: "ChatGPT did not return an authorization code.")))
         }
-        return ("200 OK", "Signed in to Third Hand. You can close this tab.", .success(OAuthCallback(code: code, clientID: items["client_id"].flatMap { $0.isEmpty ? nil : $0 })))
+        return ("200 OK", "Signed in to giveNgo. You can close this tab.", .success(OAuthCallback(code: code, clientID: items["client_id"].flatMap { $0.isEmpty ? nil : $0 })))
     }
 }

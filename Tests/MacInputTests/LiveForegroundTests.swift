@@ -6,18 +6,18 @@ import XCTest
 @testable import MacInput
 
 /// Foreground input against real apps: these take the front and move the pointer for a moment, so they run
-/// only with THIRDHAND_LIVE=1 and THIRDHAND_LIVE_FOREGROUND=1, on a Mac nobody is using.
+/// only with GIVENGO_LIVE=1 and GIVENGO_LIVE_FOREGROUND=1, on a Mac nobody is using.
 final class LiveForegroundTests: XCTestCase {
     override func setUpWithError() throws {
         let environment = ProcessInfo.processInfo.environment
-        try XCTSkipUnless(environment["THIRDHAND_LIVE"] == "1" && environment["THIRDHAND_LIVE_FOREGROUND"] == "1",
-                          "Set THIRDHAND_LIVE=1 and THIRDHAND_LIVE_FOREGROUND=1 to take the foreground")
+        try XCTSkipUnless(environment["GIVENGO_LIVE"] == "1" && environment["GIVENGO_LIVE_FOREGROUND"] == "1",
+                          "Set GIVENGO_LIVE=1 and GIVENGO_LIVE_FOREGROUND=1 to take the foreground")
         try XCTSkipUnless(AXIsProcessTrusted() && CGPreflightPostEventAccess(), "Foreground tests need Accessibility and event posting")
         try XCTSkipIf(ProtectedProcesses.screenLocked, "The screen is locked")
     }
 
     func testTypesAndDragsInTextEditThenGivesTheFrontBack() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("thirdhand-macinput-\(UUID().uuidString)")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("givengo-macinput-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let document = folder.appendingPathComponent("notes.txt")

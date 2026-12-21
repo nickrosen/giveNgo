@@ -7,28 +7,28 @@ if [[ $# != 1 ]]; then
 fi
 PROFILE="$1"
 bash Scripts/build.sh --install
-APP="$PWD/Third Hand.app"
+APP="$PWD/giveNgo.app"
 if ! codesign -dv --verbose=4 "$APP" 2>&1 | grep 'Authority=Developer ID Application:' >/dev/null; then
     echo 'Notarization requires a Developer ID Application certificate. Signing identity was not changed.' >&2
     exit 1
 fi
 VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")
-ARCH=$(lipo -archs "$APP/Contents/MacOS/ThirdHand" | tr ' ' '-')
+ARCH=$(lipo -archs "$APP/Contents/MacOS/GiveNgo" | tr ' ' '-')
 STAGE=$(mktemp -d "$PWD/.build/notarize.XXXXXX")
-ditto "$APP" "$STAGE/Third Hand.app"
-ditto -c -k --sequesterRsrc --keepParent "$STAGE/Third Hand.app" "$STAGE/submission.zip"
+ditto "$APP" "$STAGE/giveNgo.app"
+ditto -c -k --sequesterRsrc --keepParent "$STAGE/giveNgo.app" "$STAGE/submission.zip"
 xcrun notarytool submit "$STAGE/submission.zip" --keychain-profile "$PROFILE" --wait --output-format json > "$STAGE/result.json"
 STATUS=$(plutil -extract status raw -o - "$STAGE/result.json")
 if [[ "$STATUS" != "Accepted" ]]; then
     echo "Notarization status: $STATUS. Details: $STAGE/result.json" >&2
     exit 1
 fi
-xcrun stapler staple "$STAGE/Third Hand.app"
-xcrun stapler validate "$STAGE/Third Hand.app"
-codesign --verify --strict "$STAGE/Third Hand.app"
-spctl --assess --type execute --verbose "$STAGE/Third Hand.app"
+xcrun stapler staple "$STAGE/giveNgo.app"
+xcrun stapler validate "$STAGE/giveNgo.app"
+codesign --verify --strict "$STAGE/giveNgo.app"
+spctl --assess --type execute --verbose "$STAGE/giveNgo.app"
 mkdir -p dist
-ARCHIVE="Third-Hand-$VERSION-$ARCH.zip"
-ditto -c -k --sequesterRsrc --keepParent "$STAGE/Third Hand.app" "dist/$ARCHIVE"
+ARCHIVE="giveNgo-$VERSION-$ARCH.zip"
+ditto -c -k --sequesterRsrc --keepParent "$STAGE/giveNgo.app" "dist/$ARCHIVE"
 (cd dist && shasum -a 256 "$ARCHIVE" > "$ARCHIVE.sha256")
 printf '\nNotarized release ready: dist/%s\n' "$ARCHIVE"

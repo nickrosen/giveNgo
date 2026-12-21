@@ -2,9 +2,9 @@ import Foundation
 import Security
 
 enum KeychainHelper {
-    private static let legacyPath = NSHomeDirectory() + "/.thirdhand-api-key"
-    private static let apiKeyItem = item(service: "com.thirdhand.openrouter", account: "api-key")
-    private static let codexItem = item(service: "com.thirdhand.codex", account: "chatgpt-oauth")
+    private static let legacyPath = NSHomeDirectory() + "/.givengo-api-key"
+    private static let apiKeyItem = item(service: "com.givengo.openrouter", account: "api-key")
+    private static let codexItem = item(service: "com.givengo.codex", account: "chatgpt-oauth")
 
     private static func item(service: String, account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,

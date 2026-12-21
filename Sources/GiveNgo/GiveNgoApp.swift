@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Started from main.swift, which first handles the bridge and headless modes.
-struct ThirdHandApp: App {
+struct GiveNgoApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
     var body: some Scene {
@@ -42,7 +42,7 @@ struct ThirdHandApp: App {
                 }
             }
             CommandGroup(after: .windowList) {
-                Button("Third Hand") { appDelegate.showMain() }
+                Button("giveNgo") { appDelegate.showMain() }
                     .keyboardShortcut("0")
             }
         }

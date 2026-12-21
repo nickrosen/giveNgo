@@ -10,7 +10,7 @@ enum HostLaunch {
 }
 
 /// The action host inside the signed app, where macOS grants it the app's permissions. Planners reach it through
-/// `ThirdHand mcp`, which relays to its socket; only code signed by the app's own team may connect.
+/// `GiveNgo mcp`, which relays to its socket; only code signed by the app's own team may connect.
 @MainActor
 final class HostRuntime {
     static let shared = HostRuntime()

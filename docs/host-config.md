@@ -3,9 +3,9 @@
 The host reads its settings in four layers. Each layer overrides the one before it:
 
 1. **Compiled defaults.** These are the values in the table below.
-2. **Preferences** in the domain `com.thirdhand.app` that are not forced. This covers `defaults write com.thirdhand.app …` and MDM "set once" values.
-3. **The user's settings file**, `~/Library/Application Support/Third Hand/host-settings.json`. It is a JSON object that uses the same key names.
-4. **Forced managed preferences** for `com.thirdhand.app`, from an MDM configuration profile. The host reads them with `CFPreferencesCopyAppValue` and checks them with `CFPreferencesAppValueIsForced`. A forced key is locked: the settings file cannot override it, and changing it from the app fails with `config_locked`.
+2. **Preferences** in the domain `com.givengo.app` that are not forced. This covers `defaults write com.givengo.app …` and MDM "set once" values.
+3. **The user's settings file**, `~/Library/Application Support/giveNgo/host-settings.json`. It is a JSON object that uses the same key names.
+4. **Forced managed preferences** for `com.givengo.app`, from an MDM configuration profile. The host reads them with `CFPreferencesCopyAppValue` and checks them with `CFPreferencesAppValueIsForced`. A forced key is locked: the settings file cannot override it, and changing it from the app fails with `config_locked`.
 
 If a value has the wrong type, the host ignores it, keeps the value from the layer below, and logs the problem. `status` reports every key with its effective value, the layer it came from, and whether it is locked.
 
@@ -21,7 +21,7 @@ If a value has the wrong type, the host ignores it, keeps the value from the lay
 | `ScriptingEnabled` | bool | `true` | Allows AppleScript, JXA, Shortcuts and Safari JavaScript. |
 | `FileWriteRoots` | array of paths | `~`, `/tmp` and the temporary directory | File writes must stay inside one of these directories. `~` expands, and symlinks are resolved. Some paths are always protected, whatever the roots: the host's own state, the Keychains folder, LaunchAgents, `~/.ssh` and this app's preferences. |
 | `ApprovalRequiredRisks` | array of `delete`, `send`, `purchase`, `close` | `[]` | Actions in these risk categories always need out-of-band approval, even when the task allows the risk. A risk that the task does not allow, and that is not in this list, is refused with `risk_not_allowed`. |
-| `AuditLogDirectory` | path | `~/Library/Application Support/Third Hand/audit` | Where the hash-chained audit log is written. |
+| `AuditLogDirectory` | path | `~/Library/Application Support/giveNgo/audit` | Where the hash-chained audit log is written. |
 | `AuditExportCommand` | string or array of strings | none | A command that receives each batch of new audit records as JSON lines on stdin. A string runs through `/bin/sh -c`. An array runs directly, with the first item as the executable. If the command fails, the batch is sent again with the next one. |
 | `TracesEnabled` | bool | `false` | Records redacted step traces for training an on-device model. Traces stay on this Mac. |
 | `TelemetryEnabled` | bool | `false` | Sends anonymous usage telemetry. |
@@ -34,7 +34,7 @@ If a value has the wrong type, the host ignores it, keeps the value from the lay
 These rules are built in, and no setting turns them off. The host refuses every action except observing, and some of these targets cannot be observed either:
 
 - **Terminals:** Terminal, iTerm2, Ghostty, Warp, kitty, Alacritty, WezTerm and Hyper.
-- **Third Hand itself.**
+- **giveNgo itself.**
 - **Security prompts:** SecurityAgent, loginwindow, UserNotificationCenter (which shows privacy and TCC prompts), coreautha, CoreServicesUIAgent and the LocalAuthentication UI.
 - **Keychain Access and Passwords.** The host cannot observe these either, because what they show is secret.
 - **System Settings.** Input to it is denied entirely, which covers the privacy panes.
@@ -44,7 +44,7 @@ These rules are built in, and no setting turns them off. The host refuses every 
 ```xml
 <dict>
     <key>PayloadType</key>
-    <string>com.thirdhand.app</string>
+    <string>com.givengo.app</string>
     <key>DeniedApps</key>
     <array><string>com.example.trading</string></array>
     <key>RawInputToolsEnabled</key>
@@ -54,7 +54,7 @@ These rules are built in, and no setting turns them off. The host refuses every 
     <key>ApprovalRequiredRisks</key>
     <array><string>send</string><string>purchase</string></array>
     <key>AuditExportCommand</key>
-    <string>/usr/local/bin/forward-to-siem --source thirdhand</string>
+    <string>/usr/local/bin/forward-to-siem --source givengo</string>
 </dict>
 ```
 

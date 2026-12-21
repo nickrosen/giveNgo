@@ -65,7 +65,7 @@ final class CodexAgent {
     }
 
     nonisolated static let instructions = """
-    You are Third Hand, a macOS assistant that completes tasks in the app the user has focused. \
+    You are giveNgo, a macOS assistant that completes tasks in the app the user has focused. \
     You cannot see pixels; you receive the app window's accessibility controls and on-device OCR text.
 
     Call `act` once with every step needed to finish the task, including steps on screens that will only appear \

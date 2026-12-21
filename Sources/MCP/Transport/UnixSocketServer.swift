@@ -30,11 +30,11 @@ public final class UnixSocketServer: @unchecked Sendable {
         self.onConnection = onConnection
     }
 
-    /// The default socket of the Third Hand host: `~/Library/Application Support/Third Hand/Host/mcp.sock`.
+    /// The default socket of the giveNgo host: `~/Library/Application Support/giveNgo/Host/mcp.sock`.
     public static var defaultPath: String {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        return support.appendingPathComponent("Third Hand/Host/mcp.sock").path
+        return support.appendingPathComponent("giveNgo/Host/mcp.sock").path
     }
 
     /// Binds and starts accepting. Throws `addressInUse` when another server answers on the path.

@@ -3,18 +3,18 @@ import Foundation
 
 /// arc-cua's macOS driver, run as one long-lived `arc-cua mcp` child process and spoken to over MCP
 /// (JSON-RPC, one message per line). It reads and acts on an exact window in the background, parking
-/// minimized or hidden windows out of sight; `release` puts them back. As a child of Third Hand it
-/// uses Third Hand's Accessibility and Screen Recording access.
+/// minimized or hidden windows out of sight; `release` puts them back. As a child of giveNgo it
+/// uses giveNgo's Accessibility and Screen Recording access.
 final class ArcDriver: @unchecked Sendable {
-    /// On unless `defaults write com.thirdhand.app ArcDriver -bool NO`.
+    /// On unless `defaults write com.givengo.app ArcDriver -bool NO`.
     static var enabled: Bool { UserDefaults.standard.object(forKey: "ArcDriver") as? Bool ?? true }
     static let defaultPackage = "arc-cua[macos] @ git+https://github.com/shhivv/arc-cua@4f313bd"
-    /// `defaults write com.thirdhand.app ArcPackage "arc-cua[macos] @ file:///path/to/arc-cua"` runs a local checkout.
+    /// `defaults write com.givengo.app ArcPackage "arc-cua[macos] @ file:///path/to/arc-cua"` runs a local checkout.
     static var package: String { UserDefaults.standard.string(forKey: "ArcPackage") ?? defaultPackage }
-    /// Off with `defaults write com.thirdhand.app ArcSettle -bool NO`: input returns at once and the screen is
+    /// Off with `defaults write com.givengo.app ArcSettle -bool NO`: input returns at once and the screen is
     /// watched instead (needed for arc-cua versions before settling).
     static var settles: Bool { UserDefaults.standard.object(forKey: "ArcSettle") as? Bool ?? true }
-    static let logPath = NSHomeDirectory() + "/Library/Logs/Third Hand arc-cua.log"
+    static let logPath = NSHomeDirectory() + "/Library/Logs/giveNgo arc-cua.log"
 
     static let shared = ArcDriver()
 
@@ -110,7 +110,7 @@ final class ArcDriver: @unchecked Sendable {
         guard let command = command() else {
             throw ToolError(code: "not_installed", message: "arc-cua isn't in this build and uv isn't installed, so arc-cua can't run.")
         }
-        // A write to a server that just exited must fail, not stop Third Hand.
+        // A write to a server that just exited must fail, not stop giveNgo.
         signal(SIGPIPE, SIG_IGN)
         let process = Process()
         process.executableURL = command.executable
@@ -141,7 +141,7 @@ final class ArcDriver: @unchecked Sendable {
         do {
             _ = try await AsyncTimeout.run(seconds: startTimeout, message: "arc-cua didn't start.") {
                 try await self.request("initialize", ["protocolVersion": "2025-06-18", "capabilities": [:],
-                                                      "clientInfo": ["name": "Third Hand", "version": "1"]])
+                                                      "clientInfo": ["name": "giveNgo", "version": "1"]])
             }
         } catch {
             // Don't leave a half-started server behind; the next call starts a fresh one.
@@ -293,10 +293,10 @@ final class ArcDriver: @unchecked Sendable {
 
     private nonisolated static let rowRoles: Set<String> = ["Row", "Cell", "OutlineRow", "TableRow"]
 
-    /// arc elements as Third Hand's: roles regain their AX prefix, arc's ids are kept for acting, and each
+    /// arc elements as giveNgo's: roles regain their AX prefix, arc's ids are kept for acting, and each
     /// element in a row gets the row's other text as context, which tells identical controls apart.
     /// In a `terminal`, the text area takes typing although arc offers no TYPE_TEXT (its value isn't
-    /// settable): Third Hand types there with key events.
+    /// settable): giveNgo types there with key events.
     nonisolated static func snapshot(_ result: [String: Any], terminal: Bool = false) -> Snapshot {
         let raw = result["elements"] as? [[String: Any]] ?? []
         var byID: [String: [String: Any]] = [:]
@@ -351,7 +351,7 @@ final class ArcDriver: @unchecked Sendable {
         return Snapshot(id: result["snapshot"] as? String ?? "", windowID: window, elements: elements)
     }
 
-    /// A Third Hand key and modifiers ("return", ["command"]) as an arc chord ("MOD+ENTER").
+    /// A giveNgo key and modifiers ("return", ["command"]) as an arc chord ("MOD+ENTER").
     nonisolated static func chord(key: String, modifiers: [String]) -> String? {
         let names = ["return": "ENTER", "tab": "TAB", "space": "SPACE", "delete": "BACKSPACE", "escape": "ESCAPE",
                      "left": "ARROW_LEFT", "right": "ARROW_RIGHT", "up": "ARROW_UP", "down": "ARROW_DOWN"]
