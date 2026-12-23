@@ -44,7 +44,7 @@ extension ActionLayer {
     func prepare(for steps: [PlanStep]) async throws {}
 }
 
-/// Codex plans the task and writes all text; the action layer resolves each step's label (Jev only when ambiguous) and executes it.
+/// Codex plans the task and writes all text; the action layer resolves each step's label (the Decisions API only when ambiguous) and executes it.
 /// A whole plan runs from one planner turn; Codex is asked again only when a step fails or it wants to check.
 @MainActor
 final class CodexAgent {
@@ -134,7 +134,7 @@ final class CodexAgent {
     /// The planner sees every labelled control it can act on, plus focused and outcome evidence and a bounded
     /// amount of other text. Unlabelled elements (which it couldn't name) and exact duplicates are dropped.
     nonisolated static func describe(_ elements: [AccessibilityElement]) -> String {
-        let actionable = Set(JevClient.targets(elements).values.flatMap(\.keys))
+        let actionable = Set(DecisionsClient.targets(elements).values.flatMap(\.keys))
         // Context only helps where a label repeats; elsewhere it doubles the planner's input.
         var labelCounts: [String: Int] = [:]
         for element in elements { labelCounts[element.displayRole + "|" + element.displayLabel, default: 0] += 1 }

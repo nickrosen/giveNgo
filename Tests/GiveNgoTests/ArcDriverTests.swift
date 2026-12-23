@@ -39,7 +39,7 @@ final class ArcDriverTests: XCTestCase {
     }
 
     func testTargetsFollowOfferedActions() {
-        let targets = JevClient.targets(ArcDriver.snapshot(observed).elements)
+        let targets = DecisionsClient.targets(ArcDriver.snapshot(observed).elements)
         XCTAssertEqual(Set(targets["TYPE_TEXT"]?.keys ?? [:].keys), ["1"])
         XCTAssertEqual(Set(targets["CLICK"]?.keys ?? [:].keys), ["1", "2", "4"])
     }

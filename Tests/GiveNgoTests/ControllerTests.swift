@@ -87,9 +87,9 @@ final class ControllerTests: XCTestCase {
     func testOCRTextUsesExplicitClickTextRatherThanPretendingToBeAButton() throws {
         let text = AccessibilityElement(id: 10, role: "AXStaticText", label: "Save", value: nil,
             enabled: true, actions: [], axElement: nil, frame: CGRect(x: 20, y: 20, width: 40, height: 20), source: "ocr")
-        XCTAssertNil(JevClient.targets([text])["CLICK"])
-        XCTAssertNil(JevClient.targets([text])["TYPE_TEXT"])
-        XCTAssertNotNil(JevClient.targets([text])["CLICK_TEXT"]?["10"])
+        XCTAssertNil(DecisionsClient.targets([text])["CLICK"])
+        XCTAssertNil(DecisionsClient.targets([text])["TYPE_TEXT"])
+        XCTAssertNotNil(DecisionsClient.targets([text])["CLICK_TEXT"]?["10"])
         try AgentDecision(operation: "CLICK_TEXT", targetIndex: "10").validate(elements: [text], hasScreenshot: false)
         XCTAssertThrowsError(try AgentDecision(operation: "CLICK_TEXT", targetIndex: "1").validate(elements: [element()], hasScreenshot: false))
     }

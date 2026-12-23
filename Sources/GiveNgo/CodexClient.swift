@@ -33,7 +33,7 @@ struct CodexResponse {
     }
 }
 
-/// Responses API billed to the user's ChatGPT plan through Sign in with ChatGPT.
+/// The planner: OpenAI's Responses API, billed to the user's own API key.
 @MainActor
 final class CodexClient {
     nonisolated static let endpoint = URL(string: "https://api.openai.com/v1/responses")!
@@ -46,11 +46,11 @@ final class CodexClient {
     /// Efforts the backend rejected (for example an unsupported level); later requests use "low" instead.
     private static var rejectedEfforts: Set<String> = []
 
-    private let credentials: CodexCredentials
+    private let apiKey: String
     private let session: URLSession
 
-    init(credentials: CodexCredentials, session: URLSession = .shared) {
-        self.credentials = credentials
+    init(apiKey: String, session: URLSession = .shared) {
+        self.apiKey = apiKey
         self.session = session
     }
 
@@ -79,10 +79,9 @@ final class CodexClient {
 
     private func send(model: String, instructions: String, input: [[String: Any]], tools: [[String: Any]],
                       effort: String) async throws -> CodexResponse {
-        let tokens = try await credentials.current()
         var request = URLRequest(url: Self.endpoint, timeoutInterval: 120)
         request.httpMethod = "POST"
-        request.setValue("Bearer \(tokens.access)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         request.httpBody = try JSONSerialization.data(withJSONObject: Self.requestBody(
@@ -168,14 +167,14 @@ final class CodexClient {
                 let detail = (error?["message"] as? String) ?? (event["message"] as? String)
                 let code = error?["code"] as? String
                 Log.info("Codex stream error type=\(event["type"] as? String ?? "") code=\(code ?? "") detail=\(String((detail ?? "").prefix(300)))")
-                throw CodexServiceError(status: 502, message: planMessage(code: code, param: error?["param"] as? String)
-                                        ?? "ChatGPT could not complete this step. No further input was sent.")
+                throw CodexServiceError(status: 502, message: apiMessage(code: code)
+                                        ?? "The planner could not complete this step. No further input was sent.")
             default: break
             }
         }
         if let completed, !completed.isEmpty { return CodexResponse(output: completed) }
         guard completed != nil || !items.isEmpty else {
-            throw CodexServiceError(status: 502, message: "ChatGPT disconnected before completing its response.")
+            throw CodexServiceError(status: 502, message: "OpenAI disconnected before the planner finished its response.")
         }
         return CodexResponse(output: items)
     }
@@ -187,39 +186,38 @@ final class CodexClient {
         let detail = (error?["message"] as? String) ?? (json?["detail"] as? String) ?? ""
         let code = error?["code"] as? String
         Log.info("Codex error HTTP \(status) code=\(code ?? "") param=\(error?["param"] as? String ?? "") detail=\(String(detail.prefix(300)).replacingOccurrences(of: "\n", with: " "))")
-        if let message = planMessage(code: code, param: error?["param"] as? String) {
+        if let message = apiMessage(code: code) {
             return CodexServiceError(status: status, message: message)
         }
-        let messages = [401: "ChatGPT session expired. Sign in again in giveNgo setup.",
-                        403: "Your ChatGPT account cannot use this model for third-party apps.",
-                        429: "ChatGPT usage limit reached. Check ChatGPT Settings → Usage.",
-                        503: "ChatGPT plan usage is temporarily unavailable. Try again shortly."]
+        let messages = [401: "OpenAI rejected the API key. Check it in giveNgo settings.",
+                        403: "This API key can't use the planner model. Check the project's model access.",
+                        429: "OpenAI rate or usage limit reached. Check your API limits and billing.",
+                        503: "OpenAI is temporarily unavailable. Try again shortly."]
         let fallback = detail.isEmpty
-            ? "ChatGPT returned \(status). Model access for giveNgo may have changed."
-            : "ChatGPT returned \(status): \(detail.prefix(200))"
+            ? "OpenAI returned \(status). Check the planner model and your API key's access."
+            : "OpenAI returned \(status): \(detail.prefix(200))"
         return CodexServiceError(status: status, message: messages[status] ?? fallback)
     }
 
-    /// Messages for Sign in with ChatGPT plan-usage error codes.
-    nonisolated static func planMessage(code: String?, param: String?) -> String? {
+    /// Messages for OpenAI API error codes the user can act on.
+    nonisolated static func apiMessage(code: String?) -> String? {
         switch code {
-        case "subscription_sharing_user_not_eligible":
-            return "This ChatGPT account or workspace can't use its plan in third-party apps."
-        case "subscription_sharing_usage_limit_exceeded":
-            return "giveNgo reached its ChatGPT usage limit. Raise it or wait in ChatGPT Settings → Usage."
-        case "subscription_sharing_unsupported_capability":
-            return "ChatGPT plan usage doesn't support a request feature" + (param.map { " (\($0))" } ?? "") + "."
-        case "subscription_sharing_invalid_user":
-            return "ChatGPT session expired. Sign in again in giveNgo setup."
+        case "invalid_api_key":
+            return "OpenAI rejected the API key. Check it in giveNgo settings."
+        case "insufficient_quota":
+            return "Your OpenAI account is out of credit. Add billing at platform.openai.com."
+        case "model_not_found":
+            return "This API key can't use the planner model. Check the project's model access, or pin another with `defaults write com.givengo.app CodexModel <model>`."
+        case "rate_limit_exceeded":
+            return "OpenAI rate limit reached. Try again shortly."
         default: return nil
         }
     }
 
-    /// Model slugs this account can use through its plan.
+    /// Model IDs this API key can use.
     func availableModels() async throws -> [String] {
-        let tokens = try await credentials.current()
         var request = URLRequest(url: Self.modelsEndpoint, timeoutInterval: 20)
-        request.setValue("Bearer \(tokens.access)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw Self.serviceError(status: status, body: data) }

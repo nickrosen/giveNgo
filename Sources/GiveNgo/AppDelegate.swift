@@ -9,20 +9,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     private var mainWindow: NSWindow?
     private var permissionTimer: Timer?
     private var apiKey: String?
-    private var codexCredentials: CodexCredentials?
-    private var codexSignIn: UUID?
     let chat = ChatController()
     lazy var benchmark = Benchmark(chat: chat)
     @Published var accessibilityReady = false
     @Published var shortcutReady = false
     @Published var screenReady = false
     @Published var keyReady = false
-    @Published var codexAccount: String?
-    @Published var codexSigningIn = false
     /// The main window shows settings in place of the thread pane.
     @Published var showingSettings = false
-    var codexReady: Bool { codexAccount != nil }
-    var isReady: Bool { accessibilityReady && keyReady && codexReady }
+    var isReady: Bool { accessibilityReady && keyReady }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         Log.info("applicationWillFinishLaunching")
@@ -39,9 +34,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         hotkeyManager = HotkeyManager { [weak self] in
             self?.handleHotkey()
         }
-        chat.credentials = { [weak self] in
-            guard let self, AXIsProcessTrusted(), let apiKey = self.apiKey, let codex = self.codexCredentials else { return nil }
-            return (apiKey, codex)
+        chat.apiKey = { [weak self] in
+            guard let self, AXIsProcessTrusted() else { return nil }
+            return self.apiKey
         }
         chat.onTaskFinished = { [weak self] in self?.showMain() }
         chat.onSetupNeeded = { [weak self] in self?.showSetup() }
@@ -56,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             guard let self else { return }
             self.apiKey = KeychainHelper.getAPIKey()
             self.keyReady = self.apiKey != nil
-            if let tokens = KeychainHelper.getCodexTokens() { self.useCodex(tokens) }
+            if let key = self.apiKey { self.checkPlannerModel(key) }
             if !self.isReady, !HostLaunch.headless { self.showSetup() }
         }
 
@@ -144,68 +139,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         refreshPermissions()
     }
 
-    private func useCodex(_ tokens: CodexTokens) {
-        let signIn = UUID()
-        codexSignIn = signIn
-        // A dead refresh token signs out only the sign-in it belongs to, and the UI follows.
-        let credentials = CodexCredentials(tokens: tokens, forget: { [weak self] in
-            Task { @MainActor in
-                guard let self, self.codexSignIn == signIn else { return }
-                Log.info("ChatGPT sign-in expired; signed out")
-                self.signOutOfChatGPT()
-            }
-        })
-        codexCredentials = credentials
-        codexAccount = tokens.email ?? "ChatGPT account"
+    /// Logs whether this API key can use the planner model, so a wrong key or project shows up in the log.
+    private func checkPlannerModel(_ key: String) {
         Task {
             do {
-                let models = try await CodexClient(credentials: credentials).availableModels()
-                Log.info("ChatGPT plan models: \(models.joined(separator: ", "))")
+                let models = try await CodexClient(apiKey: key).availableModels()
+                Log.info("OpenAI models available to this key: \(models.count)")
                 if !models.isEmpty, !models.contains(CodexClient.strongModel) {
-                    Log.info("Planner model \(CodexClient.strongModel) is not in this plan's model list")
+                    Log.info("Planner model \(CodexClient.strongModel) is not in this API key's model list")
                 }
-            } catch { Log.info("ChatGPT model list failed: \(error.localizedDescription)") }
+            } catch { Log.info("OpenAI model list failed: \(error.localizedDescription)") }
         }
-    }
-
-    func signInWithChatGPT() {
-        guard !codexSigningIn else { return }
-        codexSigningIn = true
-        Task {
-            defer { codexSigningIn = false }
-            do {
-                let tokens = try await CodexAuth.signIn(previous: KeychainHelper.getCodexTokens())
-                try KeychainHelper.saveCodexTokens(tokens)
-                useCodex(tokens)
-                Log.info("ChatGPT sign-in succeeded")
-                showSetup()
-            } catch is CancellationError {
-            } catch {
-                Log.info("ChatGPT sign-in failed")
-                let failure = NSAlert()
-                failure.messageText = "Could not sign in with ChatGPT"
-                failure.informativeText = error.localizedDescription
-                NSApp.activate(ignoringOtherApps: true)
-                failure.runModal()
-            }
-        }
-    }
-
-    func signOutOfChatGPT() {
-        KeychainHelper.deleteCodexTokens()
-        codexCredentials = nil
-        codexSignIn = nil
-        codexAccount = nil
     }
 
     @objc func promptAPIKey() {
         let alert = NSAlert()
-        alert.messageText = "Enter API Key"
-        alert.informativeText = "Jev API key (TypeSafe), stored in macOS Keychain. Jev finds the control for each step: the step, observed accessibility text, and recent action results are sent to TypeSafe. Screenshots and OCR processing stay on this Mac."
+        alert.messageText = "Enter OpenAI API Key"
+        alert.informativeText = "OpenAI API key, stored in macOS Keychain. It pays for planning and for the Decisions API, which finds the control for each step. Your request, observed accessibility text, and recent action results are sent to OpenAI. Screenshots and OCR processing stay on this Mac."
         alert.alertStyle = .informational
 
         let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
-        field.placeholderString = "apikey_..."
+        field.placeholderString = "sk-..."
         if let existing = apiKey { field.stringValue = existing }
         alert.accessoryView = field
         alert.addButton(withTitle: "Save")
@@ -219,6 +173,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                     try KeychainHelper.saveAPIKey(k)
                     apiKey = k
                     keyReady = true
+                    checkPlannerModel(k)
                 }
                 catch {
                     let failure = NSAlert()

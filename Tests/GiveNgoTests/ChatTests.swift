@@ -202,48 +202,49 @@ final class UltrafastTests: XCTestCase {
     }
 
     func testOneRequestAsksDoneOperationAndBothTargets() throws {
-        let prepared = try JevClient.nextActionRequest(task: "play Skyfall by Adele",
+        let prepared = try DecisionsClient.nextActionRequest(task: "play Skyfall by Adele",
             elements: [el(1, "AXButton", "Play"), el(2, "AXTextField", "Search"), el(3, "AXStaticText", "Now playing: Hello")],
             appName: "Spotify", history: [])
         let body = try JSONSerialization.jsonObject(with: prepared.data) as! [String: Any]
-        let questions = body["questions"] as! [String: [String: Any]]
+        let questions = decisionQuestions(body)
         XCTAssertEqual(Set(questions.keys), ["done", "operation", "click_target", "type_text_target"])
-        let operations = questions["operation"]!["criteria"] as! [String: String]
+        XCTAssertEqual(questions["done"]?["type"] as? String, "predicate")
+        let operations = decisionChoices(questions["operation"]!)
         XCTAssertNotNil(operations["TYPE_TEXT"])
         XCTAssertNotNil(operations["BLOCKED"])
         XCTAssertEqual(Set(prepared.offered["TYPE_TEXT"]!.keys), ["2"], "Only editable fields can be typed into")
-        XCTAssertTrue(((body["state"] as! [String: Any])["screen"] as! String).contains("Now playing: Hello"))
+        XCTAssertTrue((decisionState(body)["screen"] as! String).contains("Now playing: Hello"))
     }
 
     func testOperationsWithoutCompatibleTargetsAreNotOffered() throws {
-        let prepared = try JevClient.nextActionRequest(task: "t", elements: [el(1, "AXButton", "Play")], appName: "App", history: [])
-        let body = try JSONSerialization.jsonObject(with: prepared.data) as! [String: Any]
-        let questions = body["questions"] as! [String: [String: Any]]
+        let prepared = try DecisionsClient.nextActionRequest(task: "t", elements: [el(1, "AXButton", "Play")], appName: "App", history: [])
+        let questions = decisionQuestions(prepared.data)
         XCTAssertNil(questions["type_text_target"])
-        XCTAssertNil((questions["operation"]!["criteria"] as! [String: String])["TYPE_TEXT"])
+        XCTAssertNil(decisionChoices(questions["operation"]!)["TYPE_TEXT"])
     }
 
     func testDecodingUsesOnlyTheChosenOperationsTarget() throws {
         let offered = ["CLICK": ["1": el(1, "AXButton", "Play")], "TYPE_TEXT": ["2": el(2, "AXTextField", "Search")]]
-        let type = try JevClient.decodeNextAction(Data(#"{"answers":{"done":{"noul":0.1},"operation":{"choice":"TYPE_TEXT"},"click_target":{"choice":"1"},"type_text_target":{"choice":"2"}}}"#.utf8), offered: offered)
+        let type = try DecisionsClient.decodeNextAction(Data(#"{"answers":[{"type":"predicate","name":"done","probability":0.1},{"type":"choice","name":"operation","choice":"TYPE_TEXT"},{"type":"choice","name":"click_target","choice":"1"},{"type":"choice","name":"type_text_target","choice":"2"}]}"#.utf8), offered: offered)
         XCTAssertEqual(type.operation, "TYPE_TEXT")
         XCTAssertEqual(type.target?.id, 2)
-        let none = try JevClient.decodeNextAction(Data(#"{"answers":{"operation":{"choice":"CLICK"},"click_target":{"choice":"__none__"}}}"#.utf8), offered: offered)
+        let none = try DecisionsClient.decodeNextAction(Data(#"{"answers":[{"type":"choice","name":"operation","choice":"CLICK"},{"type":"choice","name":"click_target","choice":"__none__"}]}"#.utf8), offered: offered)
         XCTAssertEqual(none.operation, "BLOCKED")
-        let wait = try JevClient.decodeNextAction(Data(#"{"answers":{"done":{"noul":0.9},"operation":{"choice":"WAIT"}}}"#.utf8), offered: offered)
-        XCTAssertGreaterThanOrEqual(wait.done, JevClient.doneThreshold)
+        let wait = try DecisionsClient.decodeNextAction(Data(#"{"answers":[{"type":"predicate","name":"done","probability":0.9},{"type":"choice","name":"operation","choice":"WAIT"}]}"#.utf8), offered: offered)
+        XCTAssertGreaterThanOrEqual(wait.done, DecisionsClient.doneThreshold)
         XCTAssertNil(wait.target)
-        XCTAssertThrowsError(try JevClient.decodeNextAction(Data("{}".utf8), offered: offered))
+        XCTAssertThrowsError(try DecisionsClient.decodeNextAction(Data("{}".utf8), offered: offered))
+        XCTAssertThrowsError(try DecisionsClient.decodeNextAction(Data(#"{"answers":[{"type":"refusal","name":"operation"}]}"#.utf8), offered: offered),
+                             "A refused operation is never acted on")
     }
 
     func testReturnIsNotOfferedTwiceInARowAndFilledFieldsAreSkipped() throws {
         let field = el(2, "AXTextField", "Search")
-        let prepared = try JevClient.nextActionRequest(task: "t", elements: [el(1, "AXButton", "Play"), field], appName: "App",
-                                                       history: [], lastOperation: "PRESS_RETURN",
-                                                       filledFields: [JevClient.fieldKey(field)])
-        let body = try JSONSerialization.jsonObject(with: prepared.data) as! [String: Any]
-        let questions = body["questions"] as! [String: [String: Any]]
-        XCTAssertNil((questions["operation"]!["criteria"] as! [String: String])["PRESS_RETURN"])
+        let prepared = try DecisionsClient.nextActionRequest(task: "t", elements: [el(1, "AXButton", "Play"), field], appName: "App",
+                                                             history: [], lastOperation: "PRESS_RETURN",
+                                                             filledFields: [DecisionsClient.fieldKey(field)])
+        let questions = decisionQuestions(prepared.data)
+        XCTAssertNil(decisionChoices(questions["operation"]!)["PRESS_RETURN"])
         XCTAssertNil(questions["type_text_target"], "A field that already got its text isn't offered")
         XCTAssertTrue((questions["operation"]!["instructions"] as! String).contains("Submit a populated search field"))
     }
@@ -262,8 +263,8 @@ final class UltrafastTests: XCTestCase {
 
     func testBenchmarkSummary() {
         let rows: [[String: Any]] = [
-            ["state": "done", "total_ms": 8000, "codex_calls": 1, "jev_calls": 3, "actions": 4],
-            ["state": "failed", "total_ms": 20000, "codex_calls": 4, "jev_calls": 1, "actions": 6]
+            ["state": "done", "total_ms": 8000, "codex_calls": 1, "decisions_calls": 3, "actions": 4],
+            ["state": "failed", "total_ms": 20000, "codex_calls": 4, "decisions_calls": 1, "actions": 6]
         ]
         let summary = Benchmark.summarize(rows, variant: "ultrafast")
         XCTAssertTrue(summary.hasPrefix("Benchmark (ultrafast): 1/2 done · median 14.0s · codex 2.5 calls"))

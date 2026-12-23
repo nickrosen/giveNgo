@@ -114,25 +114,15 @@ private struct SettingsView: View {
                     }
                 }
 
-                section("Accounts") {
-                    row(setup.codexReady, "ChatGPT",
-                        setup.codexAccount ?? (setup.codexSigningIn ? "Finish signing in in your browser…" : "Plans each step using your ChatGPT plan")) {
-                        if setup.codexReady {
-                            Button("Sign Out") { setup.signOutOfChatGPT() }.buttonStyle(PillButtonStyle())
-                        } else {
-                            Button("Sign in with ChatGPT") { setup.signInWithChatGPT() }
-                                .buttonStyle(PillButtonStyle(prominent: true)).disabled(setup.codexSigningIn)
-                        }
-                    }
-                    divider
-                    row(setup.keyReady, "Jev API key", setup.keyReady ? "Loaded from Keychain" : "Needs setup or Keychain approval") {
+                section("OpenAI") {
+                    row(setup.keyReady, "OpenAI API key", setup.keyReady ? "Loaded from Keychain" : "Pays for planning and the Decisions API") {
                         Button(setup.keyReady ? "Change" : "Set Key") { setup.promptAPIKey() }
                             .buttonStyle(PillButtonStyle(prominent: !setup.keyReady))
                     }
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Screen reading stays on-device. ChatGPT plans each step and writes any text; Jev finds the control. Your request and screen text are sent to OpenAI and TypeSafe.")
+                    Text("Screen reading stays on-device. OpenAI plans each step and writes any text, and its Decisions API finds the control. Your request and screen text are sent to OpenAI with your API key.")
                     Text("If macOS asks you to quit and reopen after enabling access, reopen this copy of giveNgo.")
                     Button("Show App in Finder") { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
                         .buttonStyle(.plain).foregroundStyle(Theme.accent)
@@ -222,7 +212,7 @@ private struct Sidebar: View {
             Button { setup.showingSettings ? (setup.showingSettings = false) : setup.showSetup() } label: {
                 HStack(spacing: 8) {
                     Circle().fill(setup.isReady ? Theme.success : Color.yellow).frame(width: 7, height: 7)
-                    Text(setup.codexAccount ?? "Settings").font(.system(size: 12)).lineLimit(1)
+                    Text("Settings").font(.system(size: 12)).lineLimit(1)
                     Spacer()
                     Image(systemName: "gearshape").font(.system(size: 12))
                 }
@@ -606,14 +596,14 @@ private struct TakeoverCard: View {
     }
 }
 
-/// "codex 1× 4.2s · jev 3× 0.9s · 5 actions (3 in goals)" for comparing runs.
+/// "codex 1× 4.2s · decisions 3× 0.9s · 5 actions (3 in goals)" for comparing runs.
 private struct MetricsLine: View {
     let metrics: [String: Int]
 
     var body: some View {
         let seconds = { (key: String) in String(format: "%.1fs", Double(metrics[key] ?? 0) / 1000) }
         let goals = metrics["goal_actions"].map { $0 > 0 ? " (\($0) in goals)" : "" } ?? ""
-        Text("codex \(metrics["codex_calls"] ?? 0)× \(seconds("codex_ms")) · jev \(metrics["jev_calls"] ?? 0)× \(seconds("jev_ms")) · \(metrics["actions"] ?? 0) actions\(goals)")
+        Text("codex \(metrics["codex_calls"] ?? 0)× \(seconds("codex_ms")) · decisions \(metrics["decisions_calls"] ?? 0)× \(seconds("decisions_ms")) · \(metrics["actions"] ?? 0) actions\(goals)")
             .font(.system(size: 10, design: .monospaced))
             .foregroundStyle(Theme.tertiary)
     }

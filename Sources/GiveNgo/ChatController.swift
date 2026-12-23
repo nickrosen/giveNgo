@@ -15,8 +15,8 @@ final class ChatController: ObservableObject, TaskRunnerDelegate {
     private var screenChoices: [UUID: ScreenChoice] = [:]
     nonisolated static let idleThreshold: TimeInterval = 20
 
-    /// Supplies credentials at send time; nil means setup isn't finished.
-    var credentials: () -> (apiKey: String, codex: CodexCredentials)? = { nil }
+    /// Supplies the OpenAI API key at send time; nil means setup isn't finished.
+    var apiKey: () -> String? = { nil }
     /// Called when a task that used the screen ends, to bring the chat back in front.
     var onTaskFinished: () -> Void = {}
     var onSetupNeeded: () -> Void = {}
@@ -113,9 +113,9 @@ final class ChatController: ObservableObject, TaskRunnerDelegate {
     private func startNext() {
         guard current == nil, !queue.isEmpty else { return }
         let job = queue.removeFirst()
-        guard let credentials = credentials() else {
+        guard let key = apiKey() else {
             finish(threadID: job.threadID, messageID: job.messageID, state: .failed,
-                   text: "Finish setup first: Accessibility, the Jev API key, and ChatGPT sign-in.", seconds: nil)
+                   text: "Finish setup first: Accessibility and the OpenAI API key.", seconds: nil)
             onSetupNeeded()
             startNext()
             return
@@ -133,8 +133,7 @@ final class ChatController: ObservableObject, TaskRunnerDelegate {
                     throw ControllerError.invalid("\(job.app.name) can't be controlled.")
                 }
                 if background { self.store.updateMessage(job.messageID, in: job.threadID) { $0.ranInBackground = true } }
-                let runner = TaskRunner(target: target, goal: job.prompt, apiKey: credentials.apiKey,
-                                        credentials: credentials.codex, context: context, background: background)
+                let runner = TaskRunner(target: target, goal: job.prompt, apiKey: key, context: context, background: background)
                 runner.delegate = self
                 let waitForIdle = job.mode == .background && !background
                 runner.requestScreen = { [weak self] steps in
