@@ -209,19 +209,23 @@ final class CodexAgentTests: XCTestCase {
     }
 
     func testSuccessfulPlanNeverEscalates() async throws {
-        let planner = ScriptedPlanner([[act("c1", [("Click Search", nil)], summary: "Done.")]])
+        let planner = ScriptedPlanner([[act("c1", [("Click Search", nil)], summary: "Done.")], [call("c2", "done", ["summary": "Done."])]])
         _ = try await CodexAgent(planner: planner, tier: fast, escalation: .strong).run(goal: "g", appName: "App", layer: RecordingLayer())
-        XCTAssertEqual(planner.models, ["gpt-6-sol/none"])
+        XCTAssertEqual(planner.models, ["gpt-6-sol/none", "gpt-6-sol/none"])
     }
 
-    func testWholeTaskRunsFromOnePlannerTurn() async throws {
+    func testWholeTaskRunsFromOnePlanThenItsResultIsChecked() async throws {
         let planner = ScriptedPlanner([[act("c1", [("Click the Search field", nil),
                                                    ("Type into the search field", "Adele — Skyfall (2012)"),
-                                                   ("Press Return", nil)], summary: "Searched for Skyfall.")]])
+                                                   ("Press Return", nil)], summary: "Searched for Skyfall.")],
+                                       [call("c2", "done", ["summary": "Results for Skyfall are showing."])]])
         let layer = RecordingLayer()
         let outcome = try await CodexAgent(planner: planner, tier: fast).run(goal: "search skyfall", appName: "Spotify", layer: layer)
-        XCTAssertEqual(outcome, .done("Searched for Skyfall."))
-        XCTAssertEqual(planner.inputs.count, 1)
+        XCTAssertEqual(outcome, .done("Results for Skyfall are showing."), "The answer comes from the screen, not from the plan")
+        XCTAssertEqual(planner.inputs.count, 2)
+        let check = try XCTUnwrap(planner.inputs[1].last?["output"] as? String)
+        XCTAssertTrue(check.contains("screen 3"), "The check sees the screen after the last step")
+        XCTAssertTrue(check.contains("Every step ran"))
         XCTAssertEqual(layer.steps.map(\.0), ["Click the Search field", "Type into the search field", "return"])
         XCTAssertEqual(layer.steps[1].1, "Adele — Skyfall (2012)", "Planner text is typed verbatim")
         XCTAssertNil(layer.steps[2].1)
@@ -245,7 +249,8 @@ final class CodexAgentTests: XCTestCase {
     }
 
     func testTerminalInputSentCountsAsProgress() async throws {
-        let planner = ScriptedPlanner([[act("c1", [("Type the command", "ls -la"), ("Press Return", nil)], summary: "Listed files.")]])
+        let planner = ScriptedPlanner([[act("c1", [("Type the command", "ls -la"), ("Press Return", nil)], summary: "Listed files.")],
+                                       [call("c2", "done", ["summary": "Listed files."])]])
         let layer = RecordingLayer()
         layer.statuses = ["sent", "verified"]
         let outcome = try await CodexAgent(planner: planner, tier: fast).run(goal: "list files", appName: "Terminal", layer: layer)
@@ -306,7 +311,7 @@ final class CodexAgentTests: XCTestCase {
     func testActToolRequiresExplicitFinishDecision() throws {
         let act = CodexAgent.tools.first { $0["name"] as? String == "act" }!
         let parameters = act["parameters"] as! [String: Any]
-        XCTAssertEqual(parameters["required"] as? [String], ["finishes_task", "summary", "steps"])
+        XCTAssertEqual(parameters["required"] as? [String], ["notes", "finishes_task", "summary", "steps"])
         XCTAssertEqual(act["strict"] as? Bool, true)
     }
 }
@@ -358,7 +363,7 @@ final class PlanValidationTests: XCTestCase {
         let act = CodexAgent.tools.first { $0["name"] as? String == "act" }!
         let steps = (act["parameters"] as! [String: Any])["properties"] as! [String: Any]
         let item = (steps["steps"] as! [String: Any])["items"] as! [String: Any]
-        XCTAssertEqual(item["required"] as? [String], ["action", "target", "role", "near", "text", "key", "direction"])
+        XCTAssertEqual(item["required"] as? [String], ["action", "target", "role", "near", "text", "key", "direction", "effect"])
         let action = (item["properties"] as! [String: Any])["action"] as! [String: Any]
         XCTAssertEqual(action["enum"] as? [String], ["click", "type", "press", "scroll", "wait"])
     }

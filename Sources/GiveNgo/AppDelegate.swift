@@ -40,6 +40,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         }
         chat.onTaskFinished = { [weak self] in self?.showMain() }
         chat.onSetupNeeded = { [weak self] in self?.showSetup() }
+        chat.onApprovalNeeded = { [weak self] background in
+            self?.showingSettings = false
+            guard background, !NSApp.isActive else { self?.showMain(); return }
+            // The user is working elsewhere: show the question without taking their keyboard.
+            self?.mainWindow?.orderFrontRegardless()
+            NSApp.requestUserAttention(.criticalRequest)
+        }
         chat.catalog.refresh()
         if !HostLaunch.headless { showMain() }
         refreshPermissions()

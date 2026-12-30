@@ -1,7 +1,7 @@
 import ApplicationServices
 
 struct AccessibilityElement {
-    let id: Int
+    var id: Int
     let role: String
     let label: String?
     let value: String?
@@ -18,6 +18,27 @@ struct AccessibilityElement {
     /// "window/element" for an element arc-cua read: arc's element ids are stable while the element exists,
     /// within one window. `actions` then holds arc's action names (CLICK, TYPE_TEXT…), not accessibility actions.
     var driverID: String? = nil
+    /// The part of the window it was read from (sidebar, list, content), so one part's text can't crowd out another's.
+    var pane: Int? = nil
+
+    /// The ids of up to `limit` elements, taken from each pane in turn, in order within a pane.
+    static func share(of elements: [AccessibilityElement], limit: Int) -> Set<Int> {
+        guard elements.count > limit else { return Set(elements.map(\.id)) }
+        var panes: [Int?: ArraySlice<AccessibilityElement>] = [:]
+        var order: [Int?] = []
+        for element in elements {
+            if panes[element.pane] == nil { order.append(element.pane) }
+            panes[element.pane, default: []].append(element)
+        }
+        var chosen: Set<Int> = []
+        while chosen.count < limit, !order.isEmpty {
+            for pane in order where chosen.count < limit {
+                if let element = panes[pane]?.popFirst() { chosen.insert(element.id) }
+            }
+            order.removeAll { panes[$0]?.isEmpty != false }
+        }
+        return chosen
+    }
 
     /// The id arc-cua's tools take for this element ("ax_14").
     var driverElementID: String? { driverID.map { String($0.split(separator: "/").last ?? Substring($0)) } }

@@ -13,6 +13,8 @@ struct PlanStep: Equatable {
     var key: String? = nil
     var modifiers: [String] = []
     var direction: String? = nil
+    /// What the planner says the step does that can't be undone (a `Consequence`); it adds a confirmation, never removes one.
+    var effect: String? = nil
 
     /// Accepts "return", "command+f", or "cmd+shift+z".
     nonisolated static func parseKey(_ raw: String) -> (key: String, modifiers: [String])? {
@@ -33,6 +35,7 @@ struct PlanStep: Equatable {
             return .failure(.invalid("Each step needs an action: \(actions.joined(separator: ", "))."))
         }
         var step = PlanStep(action: action, target: string("target"), role: string("role"), near: string("near"))
+        step.effect = string("effect").flatMap { Consequence(rawValue: $0)?.rawValue }
         if let target = step.target, target.utf8.count > 300 {
             return .failure(.invalid("Targets must be a short on-screen label."))
         }

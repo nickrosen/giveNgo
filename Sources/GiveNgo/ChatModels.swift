@@ -30,6 +30,8 @@ enum WaitingPrompt: String, Codable {
     case screen
     /// Relaunch a Chromium app with a debugging port for background control.
     case relaunch
+    /// Allow an action that sends, deletes or buys.
+    case approval
 }
 
 struct ChatMessage: Codable, Identifiable, Equatable {

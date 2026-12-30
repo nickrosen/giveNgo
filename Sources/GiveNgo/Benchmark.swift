@@ -24,7 +24,10 @@ final class Benchmark {
         .init(app: "Spotify", prompt: "search for Daft Punk"),
         .init(app: "Spotify", prompt: "play Skyfall by Adele"),
         .init(app: "Spotify", prompt: "open the album Random Access Memories and play the first track"),
-        .init(app: "Spotify", prompt: "go to my Liked Songs and play the most recent one")
+        .init(app: "Spotify", prompt: "go to my Liked Songs and play the most recent one"),
+        .init(app: "Mail", prompt: "tell me what the newest email is for each of my accounts", mode: .onScreen),
+        .init(app: "Calendar", prompt: "tell me what my next event is", mode: .onScreen),
+        .init(app: "Finder", prompt: "open my Downloads folder and tell me the newest file", mode: .onScreen)
     ])
 
     private let chat: ChatController

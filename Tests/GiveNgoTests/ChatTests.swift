@@ -155,7 +155,13 @@ final class ScreenGateTests: XCTestCase {
 
 @MainActor
 private final class OnePlan: Planner {
+    private var planned = false
     func respond(model: String, instructions: String, input: [[String: Any]], tools: [[String: Any]], effort: String) async throws -> CodexResponse {
+        // The plan, then the check of its result.
+        guard !planned else {
+            return CodexResponse(output: [["type": "function_call", "call_id": "d", "name": "done", "arguments": #"{"summary":"ok"}"#]])
+        }
+        planned = true
         let steps: [[String: Any]] = [
             ["action": "type", "target": "Search", "role": "textField", "text": "adele", "key": NSNull(), "direction": NSNull()],
             ["action": "press", "target": NSNull(), "role": NSNull(), "text": NSNull(), "key": "return", "direction": NSNull()]

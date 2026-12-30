@@ -374,6 +374,8 @@ private struct MessageRow: View {
         case .waiting:
             if message.awaiting == .relaunch {
                 RelaunchCard(message: message, onChoose: onChoose, onStop: onStop)
+            } else if message.awaiting == .approval {
+                ApprovalCard(message: message, onChoose: onChoose)
             } else {
                 TakeoverCard(message: message, onChoose: onChoose, onStop: onStop)
             }
@@ -606,6 +608,38 @@ private struct MetricsLine: View {
         Text("codex \(metrics["codex_calls"] ?? 0)× \(seconds("codex_ms")) · decisions \(metrics["decisions_calls"] ?? 0)× \(seconds("decisions_ms")) · \(metrics["actions"] ?? 0) actions\(goals)")
             .font(.system(size: 10, design: .monospaced))
             .foregroundStyle(Theme.tertiary)
+    }
+}
+
+/// Asks before an action that sends, deletes or buys. No button is the default, so Return can't allow it by accident.
+private struct ApprovalCard: View {
+    let message: ChatMessage
+    let onChoose: (ChatController.ScreenChoice) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "hand.raised").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent)
+                Text(message.status ?? "Allow this action?").font(.system(size: 13, weight: .semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let details = message.plan, !details.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(Array(details.enumerated()), id: \.offset) { _, detail in
+                        Text(detail).font(.system(size: 12)).foregroundStyle(Theme.secondary).textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            HStack(spacing: 8) {
+                Button("Allow Once") { onChoose(.allow) }.buttonStyle(PillButtonStyle(prominent: true))
+                Button("Don't Allow") { onChoose(.dontAllow) }.buttonStyle(PillButtonStyle())
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: 520, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
     }
 }
 

@@ -11,7 +11,7 @@ final class ChatController: ObservableObject, TaskRunnerDelegate {
     @Published var focusRequest = 0
     /// Choices on a waiting task's card: take over the screen now, relaunch for background
     /// control, or give up on the background and run on screen.
-    enum ScreenChoice { case now, relaunch, onScreenInstead }
+    enum ScreenChoice { case now, relaunch, onScreenInstead, allow, dontAllow }
     private var screenChoices: [UUID: ScreenChoice] = [:]
     nonisolated static let idleThreshold: TimeInterval = 20
 
@@ -20,6 +20,8 @@ final class ChatController: ObservableObject, TaskRunnerDelegate {
     /// Called when a task that used the screen ends, to bring the chat back in front.
     var onTaskFinished: () -> Void = {}
     var onSetupNeeded: () -> Void = {}
+    /// Called when a task needs the user's OK, with whether it is running in the background.
+    var onApprovalNeeded: (_ background: Bool) -> Void = { _ in }
 
     private struct Job {
         let threadID: UUID
@@ -140,6 +142,10 @@ final class ChatController: ObservableObject, TaskRunnerDelegate {
                     guard let self else { throw CancellationError() }
                     if waitForIdle { try await self.awaitIdle(for: job, steps: steps) }
                 }
+                runner.requestApproval = { [weak self] ask in
+                    guard let self else { return false }
+                    return try await self.awaitApproval(for: job, ask: ask, background: background)
+                }
                 self.current?.runner = runner
                 runner.start()
             } catch is CancellationError {
@@ -204,6 +210,28 @@ final class ChatController: ObservableObject, TaskRunnerDelegate {
             try Task.checkCancellation()
             if let choice = screenChoices[job.messageID] { return choice }
             try await Task.sleep(nanoseconds: 200_000_000)
+        }
+    }
+
+    private func awaitApproval(for job: Job, ask: ApprovalAsk, background: Bool) async throws -> Bool {
+        store.selection = job.threadID
+        onApprovalNeeded(background)
+        // An answer to an earlier question must not answer this one.
+        screenChoices[job.messageID] = nil
+        defer {
+            store.updateMessage(job.messageID, in: job.threadID) { message in
+                message.awaiting = nil
+                message.plan = nil
+            }
+        }
+        let warning = ask.mayHaveHappened ? ["This was already tried once and may have worked. Check \(ask.appName) before allowing it again."] : []
+        while true {
+            let choice = try await awaitChoice(for: job, prompt: .approval, status: "\(ask.action) in \(ask.appName)? This will \(ask.consequence.verb).",
+                                               plan: warning + ask.details)
+            if choice == .allow || choice == .dontAllow {
+                setStatus("Working…")
+                return choice == .allow
+            }
         }
     }
 
