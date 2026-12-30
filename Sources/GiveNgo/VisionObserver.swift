@@ -8,7 +8,7 @@ enum VisionObserver {
         guard let image = snapshot.image else { throw ControllerError.invalid("No local capture available") }
         let result = try extractElements(from: image, windowFrame: snapshot.frame)
         guard let current = WindowSnapshot.frontWindow(pid: pid), current.id == snapshot.windowID,
-              current.frame == snapshot.frame else { throw ControllerError.invalid("Window changed during local OCR") }
+              current.frame == snapshot.frame else { throw WindowChanged(message: "Window changed during local OCR") }
         return result
     }
 

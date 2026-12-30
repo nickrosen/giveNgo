@@ -690,11 +690,16 @@ final class TaskRunner: ActionLayer {
     private func observe() async throws -> Observation {
         try checkFocus()
         if let arc { return try await observe(with: arc) }
+        return try await WindowChanged.retrying(check: checkFocus, read: readWindow)
+    }
+
+    private func readWindow() async throws -> Observation {
         let visibleWindow = WindowSnapshot.frontWindow(pid: target.pid)
         guard let window = visibleWindow ?? (background && cdpClient != nil ? (id: 0, frame: .zero) : nil) else {
-            throw ControllerError.invalid(background
-                ? "\(target.name) has no open window on this desktop. Background control needs a window that isn't minimized or hidden."
-                : "No visible target window")
+            guard !background else {
+                throw ControllerError.invalid("\(target.name) has no open window on this desktop. Background control needs a window that isn't minimized or hidden.")
+            }
+            throw WindowChanged(message: "No visible target window")
         }
         var elements: [AccessibilityElement] = []
         if let cdp = cdpClient {
@@ -723,7 +728,7 @@ final class TaskRunner: ActionLayer {
         try checkFocus()
         let result = Observation(elements: elements, windowID: window.id, frame: window.frame)
         guard isCurrent(result) else {
-            throw ControllerError.invalid("Window changed during observation. Start again in the intended window.")
+            throw WindowChanged(message: "\(target.name)'s window kept changing while it was being read. Try again once it settles.")
         }
         Log.info("Observation window=\(window.id) width=\(Int(window.frame.width)) height=\(Int(window.frame.height)) count=\(elements.count) capped=\(elements.count >= 500) ocr=\(useOCR)")
         return result
@@ -973,7 +978,7 @@ final class TaskRunner: ActionLayer {
                     return TextFieldFocus.confirmed(ax, app: self.target.appElement)
                 }
                 let fresh = try await self.observe()
-                return ObservationState.matching(element, in: fresh.elements)?.focused == true
+                return fresh.windowID == windowID && ObservationState.matching(element, in: fresh.elements)?.focused == true
             }
             phase = "confirming_field_focus"
             Log.info("Text entry stage=confirming_focus")

@@ -44,6 +44,51 @@ final class ControllerTests: XCTestCase {
         XCTAssertEqual(WindowSnapshot.selectWindow([(2, other)], focusedFrame: nil)?.id, 2)
     }
 
+    /// Measured on macOS 27: an alert's window is 75 points larger on every side than its accessibility frame.
+    func testAnAlertIsMatchedToItsOwnWindowNotTheOneBehindIt() {
+        let parent = CGRect(x: 200, y: 425, width: 700, height: 492)
+        let alertWindow = CGRect(x: 345, y: 548, width: 410, height: 246)
+        let alert = CGRect(x: 420, y: 623, width: 260, height: 96)
+        XCTAssertEqual(WindowSnapshot.selectWindow([(2, alertWindow), (1, parent)], focusedFrame: alert)?.id, 2)
+        // A parent barely larger than the alert also surrounds it.
+        let small = alertWindow.insetBy(dx: -10, dy: -10)
+        XCTAssertEqual(WindowSnapshot.selectWindow([(1, small), (2, alertWindow)], focusedFrame: alert)?.id, 2)
+        XCTAssertNil(WindowSnapshot.selectWindow([(1, parent)], focusedFrame: alert))
+    }
+
+    @MainActor
+    func testReadingStartsOverWhenTheWindowChanges() async throws {
+        var reads = 0
+        let result = try await WindowChanged.retrying(interval: 1, check: {}) { () async throws -> String in
+            reads += 1
+            if reads < 3 { throw WindowChanged(message: "changed") }
+            return "alert"
+        }
+        XCTAssertEqual(result, "alert")
+        XCTAssertEqual(reads, 3)
+    }
+
+    @MainActor
+    func testReadingStopsForAWindowThatNeverSettlesAndForOtherErrors() async {
+        var reads = 0
+        do {
+            _ = try await WindowChanged.retrying(limit: 0, interval: 1, check: {}) { () async throws -> Int in
+                reads += 1; throw WindowChanged(message: "changed")
+            }
+            XCTFail("expected an error")
+        } catch { XCTAssertTrue(error is WindowChanged) }
+        XCTAssertEqual(reads, 3)
+
+        reads = 0
+        do {
+            _ = try await WindowChanged.retrying(interval: 1, check: {}) { () async throws -> Int in
+                reads += 1; throw ControllerError.invalid("focus lost")
+            }
+            XCTFail("expected an error")
+        } catch { XCTAssertTrue(error is ControllerError) }
+        XCTAssertEqual(reads, 1)
+    }
+
     func testRejectsMissingTextAndInvalidTargets() {
         XCTAssertThrowsError(try AgentDecision(operation: "TYPE_TEXT", targetIndex: "1").validate(elements: [element()], hasScreenshot: false))
         XCTAssertThrowsError(try AgentDecision(operation: "CLICK", targetIndex: "2").validate(elements: [element()], hasScreenshot: false))
