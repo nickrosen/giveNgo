@@ -14,7 +14,6 @@ final class TaskRunner: ActionLayer {
     let target: AppTarget
     let goal: String
     let apiKey: String
-    let credentials: CodexCredentials
     /// Earlier turns in the chat thread, for follow-ups.
     let context: [String]
     /// Drive the app without bringing it forward: through its debugging connection when it has one,
@@ -22,13 +21,23 @@ final class TaskRunner: ActionLayer {
     let background: Bool
     /// Returns once the task may take over the screen for these steps; throws to stop.
     var requestScreen: ([PlanStep]) async throws -> Void = { _ in }
+    /// Asks the user to allow an action that sends, deletes or buys. Without someone to ask, it isn't allowed.
+    var requestApproval: (ApprovalAsk) async throws -> Bool = { _ in false }
     weak var delegate: TaskRunnerDelegate?
     private var task: Task<Void, Never>?
     private var history: [ActionHistory] = []
     private let maxSteps = 30
     private var cdpClient: CDPClient?
     private var active = false
+    /// Consequential actions already sent in this task, so a repeat is shown to the user as one.
+    private var sentConsequences: Set<String> = []
+    /// What the task typed, shown when asking about sending it.
+    private var typed: [(field: String, text: String)] = []
     private var useOCR = false
+    /// How long a read of the app's accessibility tree may take. Reads that finish sooner return sooner.
+    private var readBudget = AXTreeWalker.quickBudget
+    /// Whether the latest read covered the whole window.
+    private var lastReadComplete = true
     private var progress = RunProgress()
     private var phase = "starting"
     private var terminalInputPending = false
@@ -44,14 +53,12 @@ final class TaskRunner: ActionLayer {
     private var arcWindow: Int?
     /// The result of the last input arc-cua settled on: a fresh snapshot and whether the app reacted.
     private var arcSettled: [String: Any]?
-    private lazy var jev = JevClient(apiKey: apiKey)
+    private lazy var decisions = DecisionsClient(apiKey: apiKey)
 
-    init(target: AppTarget, goal: String, apiKey: String, credentials: CodexCredentials, context: [String] = [],
-         background: Bool = false) {
+    init(target: AppTarget, goal: String, apiKey: String, context: [String] = [], background: Bool = false) {
         self.target = target
         self.goal = goal
         self.apiKey = apiKey
-        self.credentials = credentials
         self.context = context
         self.background = background
     }
@@ -196,7 +203,7 @@ final class TaskRunner: ActionLayer {
         let override = (CodexClient.modelOverride, CodexClient.effortOverride)
         let tier = PlannerTier(model: override.0 ?? PlannerTier.quick.model, effort: override.1 ?? PlannerTier.quick.effort)
         Log.info("Planner tier model=\(tier.model) effort=\(tier.effort)")
-        let agent = CodexAgent(planner: CodexClient(credentials: credentials), tier: tier,
+        let agent = CodexAgent(planner: CodexClient(apiKey: apiKey), tier: tier,
                                escalation: override.0 == nil && override.1 == nil ? .strong : nil)
         let outcome = try await agent.run(goal: goal, appName: target.name, context: context, layer: self) { [weak self] status in
             guard let self else { return }
@@ -215,24 +222,35 @@ final class TaskRunner: ActionLayer {
 
     // MARK: - Action layer
 
-    func currentElements() async throws -> [AccessibilityElement] {
+    func currentElements() async throws -> [AccessibilityElement] { try await currentScreen().elements }
+
+    func currentScreen() async throws -> ScreenReading { try await readScreen(budget: AXTreeWalker.fullBudget) }
+
+    func recoverScreen() async throws -> ScreenReading? {
+        _ = enableOCR("The app was too slow to read in full.")
+        return try await readScreen(budget: AXTreeWalker.recoveryBudget)
+    }
+
+    private func readScreen(budget: TimeInterval) async throws -> ScreenReading {
+        readBudget = budget
+        defer { readBudget = AXTreeWalker.quickBudget }
         var observation = try await observe()
-        if !useOCR && JevClient.targets(observation.elements).isEmpty, enableOCR("No usable controls were exposed by the app.") {
+        if !useOCR && DecisionsClient.targets(observation.elements).isEmpty, enableOCR("No usable controls were exposed by the app.") {
             observation = try await observe()
         }
-        return observation.elements
+        return ScreenReading(elements: observation.elements, complete: lastReadComplete)
     }
 
     /// Candidates compatible with a step's action, in snapshot order.
     private func pool(for action: String, in elements: [AccessibilityElement]) -> [AccessibilityElement] {
-        let targets = JevClient.targets(elements)
+        let targets = DecisionsClient.targets(elements)
         let ids = action == "type"
             ? Set((targets["TYPE_TEXT"] ?? [:]).keys)
             : Set((targets["CLICK"] ?? [:]).keys).union((targets["CLICK_TEXT"] ?? [:]).keys)
         return elements.filter { ids.contains(String($0.id)) }
     }
 
-    /// `defaults write com.givengo.app Ultrafast -bool YES`: Jev drives background tasks directly (experiment).
+    /// `defaults write com.givengo.app Ultrafast -bool YES`: the Decisions API drives background tasks directly (experiment).
     /// A line break typed into a terminal runs what precedes it, bypassing the one-command-per-Return rule.
     nonisolated static func submitsLines(_ text: String?) -> Bool {
         text?.unicodeScalars.contains { CharacterSet.newlines.contains($0) } ?? false
@@ -242,12 +260,12 @@ final class TaskRunner: ActionLayer {
     nonisolated static let maxFastActions = 15
     /// `defaults write com.givengo.app DebugGrounding -bool YES` logs target and candidate labels locally.
     nonisolated static var debugGrounding: Bool { UserDefaults.standard.bool(forKey: "DebugGrounding") }
-    /// Short settles for the ultrafast loop: it re-reads the page every cycle and Jev can choose to wait.
+    /// Short settles for the ultrafast loop: it re-reads the page every cycle and the Decisions API can choose to wait.
     private var fastSettle = false
     private var fieldText: [String: String] = [:]
 
-    /// Ultrafast: Jev reads the page and picks the next operation and target in one request per cycle,
-    /// and a prompt-only planner call writes text when Jev chooses to type. Returns verified when Jev
+    /// Ultrafast: the Decisions API reads the page and picks the next operation and target in one request per cycle,
+    /// and a prompt-only planner call writes text when the Decisions API chooses to type. Returns verified when the Decisions API
     /// judges the task done; anything else hands the task to the planner.
     /// The field text is most likely needed for: the focused field, else a search box, else the only field.
     nonisolated static func likelyField(in elements: [AccessibilityElement]) -> AccessibilityElement? {
@@ -267,8 +285,8 @@ final class TaskRunner: ActionLayer {
         var lastAction: (identity: String, succeeded: Bool)?
         var lastOperation: String?
         var filledFields: Set<String> = []
-        let writer = CodexClient(credentials: credentials)
-        // Text for the most likely field is written while Jev makes its first decision.
+        let writer = CodexClient(apiKey: apiKey)
+        // Text for the most likely field is written while the Decisions API makes its first decision.
         var prefetch: (key: String, task: Task<String, Error>)?
         defer { prefetch?.task.cancel() }
         for iteration in 0..<Self.maxFastActions + 1 {
@@ -280,16 +298,16 @@ final class TaskRunner: ActionLayer {
             if prefetch == nil, iteration == 0, let field = Self.likelyField(in: observation.elements) {
                 let screen = CodexAgent.describe(observation.elements)
                 let name = target.name
-                prefetch = (JevClient.fieldKey(field), Task { try await writer.writeText(task: task, field: field, appName: name, screen: screen) })
+                prefetch = (DecisionsClient.fieldKey(field), Task { try await writer.writeText(task: task, field: field, appName: name, screen: screen) })
             }
             phase = "fast_deciding"
-            let decision = try await jev.nextAction(task: task, elements: observation.elements, appName: target.name,
-                                                    history: taken, lastOperation: lastOperation, filledFields: filledFields)
+            let decision = try await decisions.nextAction(task: task, elements: observation.elements, appName: target.name,
+                                                          history: taken, lastOperation: lastOperation, filledFields: filledFields)
             Log.info("Fast iteration=\(iteration) operation=\(decision.operation) done=\(String(format: "%.2f", decision.done))")
             if Self.debugGrounding, let chosen = decision.target {
                 Log.info("Debug fast target=\(chosen.displayRole):\(chosen.displayLabel.prefix(40))\(chosen.context.map { " in " + $0.prefix(30) } ?? "")")
             }
-            if decision.done >= JevClient.doneThreshold || (decision.operation == "DONE" && decision.done >= 0.5) {
+            if decision.done >= DecisionsClient.doneThreshold || (decision.operation == "DONE" && decision.done >= 0.5) {
                 return StepOutcome(status: "verified", detail: taken.joined(separator: ", "), elements: latest)
             }
             if decision.operation == "BLOCKED" || decision.operation == "DONE" {
@@ -305,7 +323,7 @@ final class TaskRunner: ActionLayer {
             case "CLICK": step = PlanStep(action: "click", target: decision.target?.displayLabel)
             case "TYPE_TEXT":
                 guard let field = decision.target else { continue }
-                let key = JevClient.fieldKey(field)
+                let key = DecisionsClient.fieldKey(field)
                 let text: String
                 if let cached = fieldText[key] { text = cached }
                 else if let prefetch, prefetch.key == key, let written = try? await prefetch.task.value {
@@ -340,10 +358,12 @@ final class TaskRunner: ActionLayer {
     }
 
     /// One planner step. The action is fixed by the planner; a click or type target is resolved by exact label
-    /// when unique, otherwise Jev chooses among controls compatible with that action only. `pinned` is a
+    /// when unique, otherwise the Decisions API chooses among controls compatible with that action only. `pinned` is a
     /// control a goal step already chose, used instead of grounding by label.
     func perform(step: PlanStep) async throws -> StepOutcome {
-        try await perform(step: step, pinned: nil)
+        var outcome = try await perform(step: step, pinned: nil)
+        outcome.complete = lastReadComplete
+        return outcome
     }
 
     private func perform(step: PlanStep, pinned: AccessibilityElement?) async throws -> StepOutcome {
@@ -354,10 +374,14 @@ final class TaskRunner: ActionLayer {
         // Each step reads the app's current window, so one the app just opened and focused is followed;
         // within the step, reads stay on that window.
         arcWindow = nil
+        readBudget = AXTreeWalker.quickBudget
+        defer { readBudget = AXTreeWalker.quickBudget }
         var latest: [AccessibilityElement] = []
+        /// The action the user allowed, for this step only.
+        var allowed: String?
         // A planned target may not be on screen yet (results loading, a menu opening): keep looking while
-        // the screen is still changing, up to a few seconds, before asking Jev or the planner.
-        let appearDeadline = Date().addingTimeInterval(3)
+        // the screen is still changing, up to a few seconds, before asking the Decisions API or the planner.
+        var appearDeadline = Date().addingTimeInterval(3)
         var previousSignature: String?
         // Separate observation budget bounds waiting, stale-window retries, and recovery within a step.
         for _ in 0..<14 {
@@ -365,7 +389,7 @@ final class TaskRunner: ActionLayer {
             delegate?.taskRunner(self, status: "Finding the control… (\(actions)/\(maxSteps))")
             phase = "observing"
             var observation = try await observe()
-            if !useOCR && JevClient.targets(observation.elements).isEmpty, enableOCR("No usable controls were exposed by the app.") {
+            if !useOCR && DecisionsClient.targets(observation.elements).isEmpty, enableOCR("No usable controls were exposed by the app.") {
                 observation = try await observe()
             }
             latest = observation.elements
@@ -383,7 +407,7 @@ final class TaskRunner: ActionLayer {
                 let label = step.target ?? ""
                 let candidates = pool(for: step.action, in: observation.elements)
                 if let pinned {
-                    // Jev already chose this control on the previous read of the screen.
+                    // The Decisions API already chose this control on the previous read of the screen.
                     guard let current = ObservationState.matching(pinned, in: candidates) else {
                         return StepOutcome(status: "blocked", detail: "The chosen control is no longer on screen.", elements: latest)
                     }
@@ -394,6 +418,14 @@ final class TaskRunner: ActionLayer {
                     let matches = StepMatcher.exact(target: label, role: step.role, near: step.near, in: candidates)
                     let signature = ObservationState.signature(observation.elements)
                     defer { previousSignature = signature }
+                    if matches.isEmpty, !lastReadComplete, readBudget < AXTreeWalker.fullBudget {
+                        // The control may be in a part of the window the quick read didn't get to. The rest of the
+                        // step reads as thoroughly, so what it finds stays comparable.
+                        readBudget = AXTreeWalker.fullBudget
+                        appearDeadline += AXTreeWalker.fullBudget
+                        Log.info("Target not in a partial read; reading more of the window")
+                        continue
+                    }
                     if matches.isEmpty, Date() < appearDeadline, signature != previousSignature {
                         phase = "awaiting_target"
                         try await Task.sleep(nanoseconds: 350_000_000)
@@ -416,22 +448,22 @@ final class TaskRunner: ActionLayer {
                     } else if !candidates.isEmpty {
                         phase = "grounding"
                         do {
-                            chosen = try await jev.ground(action: step.action, target: label, role: step.role, near: step.near,
-                                                          candidates: matches.count > 1 ? matches : containing.count > 1 ? containing : candidates,
-                                                          allExact: matches.count > 1, appName: target.name)
+                            chosen = try await decisions.ground(action: step.action, target: label, role: step.role, near: step.near,
+                                                                candidates: matches.count > 1 ? matches : containing.count > 1 ? containing : candidates,
+                                                                allExact: matches.count > 1, appName: target.name)
                         } catch is CancellationError { throw CancellationError() }
-                        catch let error as JevServiceError { throw error }
+                        catch let error as DecisionsServiceError { throw error }
                         catch {
                             try checkFocus()
                             return StepOutcome(status: "blocked", detail: "The action selector failed: \(error.localizedDescription)", elements: latest)
                         }
-                        Log.info("Grounded via=jev action=\(step.action) duplicates=\(matches.count) containing=\(containing.count) found=\(chosen != nil)")
+                        Log.info("Grounded via=decisions action=\(step.action) duplicates=\(matches.count) containing=\(containing.count) found=\(chosen != nil)")
                         if Self.debugGrounding {
                             let shown = (matches.count > 1 ? matches : containing.count > 1 ? containing : candidates).prefix(6)
                                 .map { "\($0.displayRole):\($0.displayLabel.prefix(40))\($0.context.map { " in " + $0.prefix(30) } ?? "")" }
                             Log.info("Debug ground target=\(label.prefix(60)) near=\(step.near?.prefix(40) ?? "-") chosen=\(chosen?.displayLabel.prefix(40) ?? "none") top=\(shown)")
                         }
-                        // Identical controls: the planner asked for exactly this label, so if Jev can't tell them
+                        // Identical controls: the planner asked for exactly this label, so if the Decisions API can't tell them
                         // apart take the first in reading order (usually the top result).
                         if chosen == nil, matches.count > 1 {
                             chosen = matches[0]
@@ -497,20 +529,35 @@ final class TaskRunner: ActionLayer {
                 progress.acknowledgeFailures()
                 return StepOutcome(status: "rejected", detail: problem, elements: latest)
             }
+            let consequential = consequence(of: decision, step: step, elements: observation.elements)
+            if let consequential, allowed != consequential.identity {
+                // Admitted again, as the same action, once the user has allowed it.
+                progress.retract()
+                phase = "awaiting_approval"
+                Log.info("Approval needed consequence=\(consequential.ask.consequence.rawValue) operation=\(decision.operation) planned=\(step.effect ?? "none") repeat=\(consequential.ask.mayHaveHappened)")
+                try await approve(consequential.ask)
+                allowed = consequential.identity
+                // The user was away from the app: read it again, and act only if this is still the same action.
+                appearDeadline = Date().addingTimeInterval(3)
+                previousSignature = nil
+                continue
+            }
             delegate?.taskRunner(self, status: "\(decision.operation == "TYPE_TEXT" ? "Entering text" : "Working")… (\(actions + 1)/\(maxSteps))")
             actions += 1
             RunMetrics.current.action(fast: fastSettle)
             phase = "executing_\(decision.operation)"
             var executionError: String?
+            if let consequential { sentConsequences.insert(consequential.identity); allowed = nil }
             do {
                 try await execute(decision, elements: observation.elements, windowID: observation.windowID,
-                                  windowFrame: observation.frame, snapshot: observation.snapshot)
+                                  windowFrame: observation.frame, snapshot: observation.snapshot, once: consequential != nil)
             }
             catch is CancellationError { throw CancellationError() }
             catch let changed as ArcDriver.Changed {
                 // Nothing was done; decide again on the app as it is now, without counting this as an attempt.
                 actions -= 1
                 progress.retract()
+                if let consequential { sentConsequences.remove(consequential.identity); allowed = consequential.identity }
                 history.append(ActionHistory(action: "OBSERVE", result: "The app changed before the action (\(changed.status)); discarded it."))
                 continue
             }
@@ -533,6 +580,9 @@ final class TaskRunner: ActionLayer {
                 verification = ActionVerification(verified: false, detail: "Terminal input sent once and not yet submitted. Press Return to run it; do not retype it.")
             }
             progress.record(verification)
+            if decision.operation == "TYPE_TEXT", executionError == nil, let text = decision.textValue {
+                typed.append((observation.elements.first { String($0.id) == decision.targetIndex }?.displayLabel ?? "Text", text))
+            }
             let described = describe(decision, elements: observation.elements)
             history.append(ActionHistory(action: described, result: verification.detail))
             Log.info("Action step=\(actions) operation=\(decision.operation) verified=\(verification.verified) ocr=\(useOCR)")
@@ -541,6 +591,38 @@ final class TaskRunner: ActionLayer {
                                detail: "\(described): \(verification.detail)", elements: after.elements)
         }
         return StepOutcome(status: "blocked", detail: "The app kept changing before this step could be performed safely.", elements: latest)
+    }
+
+    private func consequence(of decision: AgentDecision, step: PlanStep, elements: [AccessibilityElement]) -> (ask: ApprovalAsk, identity: String)? {
+        let target = elements.first { String($0.id) == decision.targetIndex }
+        guard let consequence = ConsequentialAction.consequence(
+            of: decision, target: target, focused: elements.first(where: \.focused), bundleID: self.target.bundleIdentifier,
+            isTerminal: self.target.isTerminal, typedCommand: terminalInputPending ? typed.last?.text : nil, planned: step.effect) else { return nil }
+        let keys = ((decision.modifiers ?? []).sorted() + [decision.key ?? ""]).joined(separator: "+")
+        let identity = [decision.operation, target?.role ?? "", target?.displayLabel ?? "", target?.context ?? "", keys].joined(separator: "|")
+        var details: [String] = []
+        if let context = target?.context { details.append("In: \(context)") }
+        // The newest text in each field.
+        var fields: Set<String> = []
+        for entry in typed.reversed() where fields.count < 4 && fields.insert(entry.field).inserted {
+            details.insert("\(entry.field.prefix(40)): \(entry.text.prefix(400))", at: 0)
+        }
+        let action = decision.operation == "KEY_PRESS" ? "Press \(keys)" : "Click “\((target?.displayLabel ?? "").prefix(80))”"
+        return (ApprovalAsk(consequence: consequence, appName: self.target.name, action: action, details: details,
+                            mayHaveHappened: sentConsequences.contains(identity)), identity)
+    }
+
+    /// Waits for the user, off the task's clock. Throws when they don't allow it.
+    private func approve(_ ask: ApprovalAsk) async throws {
+        // They answer in giveNgo, so the app isn't expected to stay in front meanwhile.
+        inForeground = false
+        waitingForScreen = true
+        defer { waitingForScreen = false }
+        let approved = try await requestApproval(ask)
+        Log.info("Approval \(approved ? "given" : "declined") consequence=\(ask.consequence.rawValue)")
+        guard approved else { throw ApprovalDeclined(ask: ask) }
+        try checkFocus()
+        if !background { try await bringToFront() }
     }
 
     func prepare(for steps: [PlanStep]) async throws {
@@ -608,11 +690,16 @@ final class TaskRunner: ActionLayer {
     private func observe() async throws -> Observation {
         try checkFocus()
         if let arc { return try await observe(with: arc) }
+        return try await WindowChanged.retrying(check: checkFocus, read: readWindow)
+    }
+
+    private func readWindow() async throws -> Observation {
         let visibleWindow = WindowSnapshot.frontWindow(pid: target.pid)
         guard let window = visibleWindow ?? (background && cdpClient != nil ? (id: 0, frame: .zero) : nil) else {
-            throw ControllerError.invalid(background
-                ? "\(target.name) has no open window on this desktop. Background control needs a window that isn't minimized or hidden."
-                : "No visible target window")
+            guard !background else {
+                throw ControllerError.invalid("\(target.name) has no open window on this desktop. Background control needs a window that isn't minimized or hidden.")
+            }
+            throw WindowChanged(message: "No visible target window")
         }
         var elements: [AccessibilityElement] = []
         if let cdp = cdpClient {
@@ -625,7 +712,12 @@ final class TaskRunner: ActionLayer {
                 Log.info("Browser observation unavailable; using accessibility")
             }
         }
-        if elements.isEmpty && (!background || cdpClient == nil) { elements = AXTreeWalker.walk(target: target) }
+        lastReadComplete = true
+        if elements.isEmpty && (!background || cdpClient == nil) {
+            let reading = try await AXTreeWalker.walk(target: target, timeBudget: readBudget)
+            elements = reading.elements
+            lastReadComplete = reading.complete
+        }
         try checkFocus()
         if useOCR {
             let ocr = try await AsyncTimeout.run(seconds: 8, message: "Local screen reading timed out.") {
@@ -636,7 +728,7 @@ final class TaskRunner: ActionLayer {
         try checkFocus()
         let result = Observation(elements: elements, windowID: window.id, frame: window.frame)
         guard isCurrent(result) else {
-            throw ControllerError.invalid("Window changed during observation. Start again in the intended window.")
+            throw WindowChanged(message: "\(target.name)'s window kept changing while it was being read. Try again once it settles.")
         }
         Log.info("Observation window=\(window.id) width=\(Int(window.frame.width)) height=\(Int(window.frame.height)) count=\(elements.count) capped=\(elements.count >= 500) ocr=\(useOCR)")
         return result
@@ -842,7 +934,7 @@ final class TaskRunner: ActionLayer {
     }
 
     private func execute(_ decision: AgentDecision, elements: [AccessibilityElement], windowID: CGWindowID, windowFrame: CGRect?,
-                         snapshot: String? = nil) async throws {
+                         snapshot: String? = nil, once: Bool = false) async throws {
         if background {
             if cdpClient != nil { return try await executeInBackground(decision) }
             guard let arc else { throw ControllerError.invalid("The background connection closed.") }
@@ -869,7 +961,10 @@ final class TaskRunner: ActionLayer {
         case "CLICK", "CLICK_TEXT":
             if let element, let ax = element.axElement {
                 for action in ["AXPress", "AXOpen", "AXConfirm", "AXPick"] where element.actions.contains(action) {
-                    if AXUIElementPerformAction(ax, action as CFString) == .success { return }
+                    let result = AXUIElementPerformAction(ax, action as CFString)
+                    if result == .success { return }
+                    // No answer in time doesn't mean it didn't happen: don't send, delete or buy a second time.
+                    if once, result == .cannotComplete { Log.info("Consequential press unanswered; not clicking again"); return }
                 }
             }
             try click()
@@ -883,7 +978,7 @@ final class TaskRunner: ActionLayer {
                     return TextFieldFocus.confirmed(ax, app: self.target.appElement)
                 }
                 let fresh = try await self.observe()
-                return ObservationState.matching(element, in: fresh.elements)?.focused == true
+                return fresh.windowID == windowID && ObservationState.matching(element, in: fresh.elements)?.focused == true
             }
             phase = "confirming_field_focus"
             Log.info("Text entry stage=confirming_focus")

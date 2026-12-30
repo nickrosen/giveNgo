@@ -3,8 +3,7 @@ import Security
 
 enum KeychainHelper {
     private static let legacyPath = NSHomeDirectory() + "/.givengo-api-key"
-    private static let apiKeyItem = item(service: "com.givengo.openrouter", account: "api-key")
-    private static let codexItem = item(service: "com.givengo.codex", account: "chatgpt-oauth")
+    private static let apiKeyItem = item(service: "com.givengo.openai", account: "api-key")
 
     private static func item(service: String, account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
@@ -55,19 +54,5 @@ enum KeychainHelper {
     static func delete() {
         SecItemDelete(apiKeyItem as CFDictionary)
         try? FileManager.default.removeItem(atPath: legacyPath)
-    }
-
-    static func saveCodexTokens(_ tokens: CodexTokens) throws {
-        try save(try JSONEncoder().encode(tokens), to: codexItem)
-    }
-
-    static func getCodexTokens() -> CodexTokens? {
-        let (status, data) = load(codexItem)
-        guard status == errSecSuccess, let data else { return nil }
-        return try? JSONDecoder().decode(CodexTokens.self, from: data)
-    }
-
-    static func deleteCodexTokens() {
-        SecItemDelete(codexItem as CFDictionary)
     }
 }

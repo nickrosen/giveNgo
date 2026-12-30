@@ -87,7 +87,7 @@ final class StepResolverTests: XCTestCase {
     }
 
     func testTheHostsOwnKeychainItemsAreRefused() {
-        XCTAssertThrowsError(try KeychainSecrets().password(service: "com.givengo.openrouter", account: "api-key")) { error in
+        XCTAssertThrowsError(try KeychainSecrets().password(service: "com.givengo.openai", account: "api-key")) { error in
             XCTAssertEqual(code(error), .policyDenied)
         }
     }

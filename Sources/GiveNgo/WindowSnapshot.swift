@@ -2,6 +2,31 @@ import AppKit
 import ScreenCaptureKit
 import ApplicationServices
 
+/// The app's front window opened, closed, moved or was replaced while it was being read. Nothing was sent to it.
+struct WindowChanged: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+
+    /// Reads again while the window is changing, such as when a confirmation opens over it. At least three
+    /// tries, since one thorough read can outlast `limit`.
+    @MainActor
+    static func retrying<Reading>(limit: TimeInterval = 2.5, interval: UInt64 = 150_000_000, check: () throws -> Void,
+                                  read: () async throws -> Reading) async throws -> Reading {
+        let deadline = Date().addingTimeInterval(limit)
+        var tries = 0
+        while true {
+            try check()
+            tries += 1
+            do { return try await read() }
+            catch let changed as WindowChanged {
+                guard tries < 3 || Date() < deadline else { throw changed }
+                Log.info("Window changed while reading; reading again try=\(tries)")
+            }
+            try await Task.sleep(nanoseconds: interval)
+        }
+    }
+}
+
 struct WindowSnapshot {
     let windowID: CGWindowID
     let frame: CGRect // Global Quartz coordinates, top-left origin.
@@ -39,22 +64,32 @@ struct WindowSnapshot {
     static func selectWindow(_ candidates: [(id: CGWindowID, frame: CGRect)],
                              focusedFrame: CGRect?) -> (id: CGWindowID, frame: CGRect)? {
         guard let focusedFrame else { return candidates.first }
-        return candidates.first { candidate in
+        let exact = candidates.first { candidate in
             abs(candidate.frame.minX - focusedFrame.minX) < 2 &&
             abs(candidate.frame.minY - focusedFrame.minY) < 2 &&
             abs(candidate.frame.width - focusedFrame.width) < 2 &&
             abs(candidate.frame.height - focusedFrame.height) < 2
         }
+        if let exact { return exact }
+        // An alert's real window has a transparent margin (75 points on macOS 27) that accessibility leaves out.
+        // The smallest one around the focused frame is the alert's own, not the window it is attached to.
+        return candidates.filter { candidate in
+            [focusedFrame.minX - candidate.frame.minX, candidate.frame.maxX - focusedFrame.maxX,
+             focusedFrame.minY - candidate.frame.minY, candidate.frame.maxY - focusedFrame.maxY]
+                .allSatisfy { (-2...maxAlertMargin).contains($0) }
+        }.min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
     }
+
+    private static let maxAlertMargin: CGFloat = 100
 
     static func capture(pid: pid_t) async throws -> WindowSnapshot {
         guard CGPreflightScreenCaptureAccess() else {
             throw ControllerError.invalid("Enable Screen Recording for giveNgo in System Settings, then relaunch to read screen text locally.")
         }
-        guard let front = frontWindow(pid: pid) else { throw ControllerError.invalid("No visible target window") }
+        guard let front = frontWindow(pid: pid) else { throw WindowChanged(message: "No visible target window") }
         let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
         guard let window = content.windows.first(where: { $0.windowID == front.id }) else {
-            throw ControllerError.invalid("Target window is unavailable for capture")
+            throw WindowChanged(message: "Target window is unavailable for capture")
         }
         let filter = SCContentFilter(desktopIndependentWindow: window)
         let config = SCStreamConfiguration()

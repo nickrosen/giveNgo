@@ -1,26 +1,35 @@
 import Foundation
 
-struct JevServiceError: LocalizedError {
+struct DecisionsServiceError: LocalizedError {
     let status: Int
     let detail: String
-    var errorDescription: String? { "Jev rejected the request (HTTP \(status)): \(detail)" }
+    var errorDescription: String? { "The Decisions API rejected the request (HTTP \(status)): \(detail)" }
 }
 
-/// Jev resolves a planner step's label to one on-screen element.
-/// It never chooses the kind of action: the planner fixes that before Jev is asked.
+/// One option of a Decisions choice question.
+struct DecisionOption {
+    let value: String
+    let description: String
+}
+
+/// OpenAI's Decisions API resolves a planner step's label to one on-screen element.
+/// It never chooses the kind of action: the planner fixes that before the Decisions API is asked.
 @MainActor
-final class JevClient {
+final class DecisionsClient {
     private let apiKey: String
     private let session: URLSession
     private let endpoint: URL
 
+    /// A choice question takes 2–255 options; one of them is always none-of-the-above.
     nonisolated static let maxChoices = 255
     nonisolated static let noneKey = "__none__"
-    // Application budget, deliberately below the service's context limits.
+    // Application budget: small requests keep each decision fast and cheap.
     nonisolated static let maxRequestBytes = 24_000
+    /// `defaults write com.givengo.app DecisionsModel <model>` pins another model.
+    nonisolated static var model: String { UserDefaults.standard.string(forKey: "DecisionsModel") ?? "gpt-6-luna" }
 
     init(apiKey: String, session: URLSession = .shared,
-         endpoint: URL = URL(string: "https://api.typesafe.ai/v1/systemone")!) {
+         endpoint: URL = URL(string: "https://api.openai.com/v1/decisions")!) {
         self.apiKey = apiKey
         self.session = session
         self.endpoint = endpoint
@@ -60,6 +69,37 @@ final class JevClient {
         return result
     }
 
+    // MARK: - Request and response shapes
+
+    /// The evidence every question in a request shares, as structured JSON.
+    nonisolated static func input(_ state: [String: Any]) -> [[String: Any]] {
+        [["role": "user", "content": [["type": "input_json", "data": state]]]]
+    }
+
+    /// A choice question. Options keep their order: most relevant first, none-of-the-above last.
+    nonisolated static func choice(_ name: String, instructions: String, options: [DecisionOption]) -> [String: Any] {
+        ["type": "choice", "name": name, "instructions": instructions,
+         "choices": options.map { ["value": $0.value, "description": $0.description] }]
+    }
+
+    /// A yes/no question, answered with a probability.
+    nonisolated static func predicate(_ name: String, instructions: String) -> [String: Any] {
+        ["type": "predicate", "name": name, "instructions": instructions]
+    }
+
+    /// Answers keyed by question name. A refused question is left out, so it reads as unanswered.
+    nonisolated static func answers(_ data: Data) throws -> [String: [String: Any]] {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let list = json["answers"] as? [[String: Any]] else {
+            throw ControllerError.invalid("Invalid Decisions API response")
+        }
+        var byName: [String: [String: Any]] = [:]
+        for answer in list where (answer["type"] as? String) != "refusal" {
+            if let name = answer["name"] as? String { byName[name] = answer }
+        }
+        return byName
+    }
+
     // MARK: - Grounding
 
     /// Candidates ordered by overlap with the target label, then role and focus, preserving snapshot order on ties.
@@ -90,25 +130,23 @@ final class JevClient {
         let described = (role.map { "the \($0) labelled \"\(target)\"" } ?? "the control labelled \"\(target)\"")
             + (near.map { " near \"\($0)\"" } ?? "")
         while true {
-            var criteria: [String: String] = [:]
+            var options: [DecisionOption] = []
             for element in selected {
                 var desc = String(element.displayLabel.prefix(160))
                 if let value = element.value, !value.isEmpty, value != element.label { desc += " = \(value.prefix(160))" }
                 desc += " [\(element.displayRole)]"
                 if element.source == "ocr" { desc += " (ocr text)" }
                 if let context = element.context { desc += " — in \"\(context.prefix(100))\"" }
-                criteria[String(element.id)] = desc
+                options.append(DecisionOption(value: String(element.id), description: desc))
             }
-            criteria[noneKey] = "None of these is \(described)"
+            options.append(DecisionOption(value: noneKey, description: "None of these is \(described)"))
+            let instructions = allExact
+                ? "The planner wants to \(verb) \(described). Every element below has exactly that label; they differ only by where they are. Choose the one whose context best fits. Choose none only if the context clearly rules out all of them."
+                : "The planner wants to \(verb) \(described). It named the control by the text it expected, so the real label may be longer or phrased differently (for example \"Play <title> by <artist>\"), or be a row or item containing that text. Pick the element that best matches. OCR text is only valid when it names that control. Choose none only if nothing plausibly matches."
             let body: [String: Any] = [
-                "model": "jev-latest",
-                "state": ["app": String(appName.prefix(100)), "action": action, "target": target, "role": role ?? "", "near": near ?? ""],
-                "questions": ["target": [
-                    "type": "choice", "criteria": criteria,
-                    "instructions": allExact
-                        ? "The planner wants to \(verb) \(described). Every element below has exactly that label; they differ only by where they are. Choose the one whose context best fits. Choose none only if the context clearly rules out all of them."
-                        : "The planner wants to \(verb) \(described). It named the control by the text it expected, so the real label may be longer or phrased differently (for example \"Play <title> by <artist>\"), or be a row or item containing that text. Pick the element that best matches. OCR text is only valid when it names that control. Choose none only if nothing plausibly matches."
-                ] as [String: Any]]
+                "model": model,
+                "input": input(["app": String(appName.prefix(100)), "action": action, "target": target, "role": role ?? "", "near": near ?? ""]),
+                "questions": [choice("target", instructions: instructions, options: options)]
             ]
             let data = try JSONSerialization.data(withJSONObject: body)
             if data.count <= maxRequestBytes {
@@ -122,12 +160,11 @@ final class JevClient {
     }
 
     nonisolated static func decodeGround(_ data: Data, offered: [String: AccessibilityElement]) throws -> AccessibilityElement? {
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let choice = ((json["answers"] as? [String: Any])?["target"] as? [String: Any])?["choice"] as? String else {
-            throw ControllerError.invalid("Invalid Jev response")
+        guard let choice = try answers(data)["target"]?["choice"] as? String else {
+            throw ControllerError.invalid("The Decisions API gave no target.")
         }
         if choice == noneKey { return nil }
-        guard let element = offered[choice] else { throw ControllerError.invalid("Jev chose a target that was not offered.") }
+        guard let element = offered[choice] else { throw ControllerError.invalid("The Decisions API chose a target that was not offered.") }
         return element
     }
 
@@ -136,7 +173,7 @@ final class JevClient {
                 allExact: Bool = false, appName: String) async throws -> AccessibilityElement? {
         let prepared = try Self.groundRequest(action: action, target: target, role: role, near: near,
                                               candidates: candidates, allExact: allExact, appName: appName)
-        Log.info("Jev ground bytes=\(prepared.data.count) choices=\(prepared.offered.count + 1)")
+        Log.info("Decisions ground bytes=\(prepared.data.count) choices=\(prepared.offered.count + 1)")
         let data = try await post(prepared.data, timeout: 15, message: "Target selection timed out.")
         return try Self.decodeGround(data, offered: prepared.offered)
     }
@@ -176,7 +213,7 @@ final class JevClient {
     nonisolated static func nextActionRequest(task: String, elements: [AccessibilityElement], appName: String,
                                               history: [String], lastOperation: String? = nil,
                                               filledFields: Set<String> = []) throws -> (data: Data, offered: [String: [String: AccessibilityElement]]) {
-        let compatible = JevClient.targets(elements)
+        let compatible = targets(elements)
         func pool(_ keys: [String]) -> [AccessibilityElement] {
             let ids = Set(keys.flatMap { (compatible[$0] ?? [:]).keys })
             return elements.filter { ids.contains(String($0.id)) }
@@ -193,42 +230,44 @@ final class JevClient {
             if let context = element.context { desc += " — in \"\(context.prefix(80))\"" }
             return desc
         }
+        func options(_ elements: [AccessibilityElement]) -> [DecisionOption] {
+            elements.map { DecisionOption(value: String($0.id), description: describe($0)) }
+                + [DecisionOption(value: noneKey, description: "None of these")]
+        }
         while true {
-            var operations: [String: String] = [
-                "SCROLL_DOWN": "Reveal more content below",
-                "SCROLL_UP": "Reveal content above",
-                "PRESS_ESCAPE": "Dismiss a popup, menu, or dialog that is in the way",
-                "WAIT": "Content is still loading",
-                "DONE": "The task is visibly complete on screen",
-                "BLOCKED": "Nothing on screen can advance the task"
-            ]
             // Only offer operations that can make progress now: pressing Return twice in a row doesn't.
-            if lastOperation != "PRESS_RETURN" {
-                operations["PRESS_RETURN"] = "Submit the focused field or open the selected item"
+            var operations: [DecisionOption] = []
+            if !clicks.isEmpty { operations.append(DecisionOption(value: "CLICK", description: "Click a control that advances the task")) }
+            if !fields.isEmpty {
+                operations.append(DecisionOption(value: "TYPE_TEXT", description: "Enter text in an editable field (the text is written separately)"))
             }
-            var questions: [String: Any] = [
-                "done": ["type": "noul", "instructions": "Is this task visibly complete on the screen right now: \"\(task)\"? Judge only by the screen."] as [String: Any]
+            if lastOperation != "PRESS_RETURN" {
+                operations.append(DecisionOption(value: "PRESS_RETURN", description: "Submit the focused field or open the selected item"))
+            }
+            operations += [
+                DecisionOption(value: "SCROLL_DOWN", description: "Reveal more content below"),
+                DecisionOption(value: "SCROLL_UP", description: "Reveal content above"),
+                DecisionOption(value: "PRESS_ESCAPE", description: "Dismiss a popup, menu, or dialog that is in the way"),
+                DecisionOption(value: "WAIT", description: "Content is still loading"),
+                DecisionOption(value: "DONE", description: "The task is visibly complete on screen"),
+                DecisionOption(value: "BLOCKED", description: "Nothing on screen can advance the task")
+            ]
+            var questions: [[String: Any]] = [
+                predicate("done", instructions: "Is this task visibly complete on the screen right now: \"\(task)\"? Judge only by the screen."),
+                choice("operation", instructions: "Task: \"\(task)\". " + nextActionRules, options: operations)
             ]
             if !clicks.isEmpty {
-                operations["CLICK"] = "Click a control that advances the task"
-                var criteria = Dictionary(uniqueKeysWithValues: clicks.map { (String($0.id), describe($0)) })
-                criteria[noneKey] = "None of these"
-                questions["click_target"] = ["type": "choice", "criteria": criteria,
-                                             "instructions": "If clicking, which control advances \"\(task)\"? " + targetRules] as [String: Any]
+                questions.append(choice("click_target", instructions: "If clicking, which control advances \"\(task)\"? " + targetRules,
+                                        options: options(clicks)))
             }
             if !fields.isEmpty {
-                operations["TYPE_TEXT"] = "Enter text in an editable field (the text is written separately)"
-                var criteria = Dictionary(uniqueKeysWithValues: fields.map { (String($0.id), describe($0)) })
-                criteria[noneKey] = "None of these"
-                questions["type_text_target"] = ["type": "choice", "criteria": criteria,
-                                                 "instructions": "If typing, which field should receive text for \"\(task)\"? " + targetRules] as [String: Any]
+                questions.append(choice("type_text_target", instructions: "If typing, which field should receive text for \"\(task)\"? " + targetRules,
+                                        options: options(fields)))
             }
-            questions["operation"] = ["type": "choice", "criteria": operations,
-                                      "instructions": "Task: \"\(task)\". " + nextActionRules] as [String: Any]
             let body: [String: Any] = [
-                "model": "jev-latest",
-                "state": ["task": task, "app": String(appName.prefix(100)), "screen": screen,
-                          "actions_so_far": history.isEmpty ? ["none"] : Array(history.suffix(8))],
+                "model": model,
+                "input": input(["task": task, "app": String(appName.prefix(100)), "screen": screen,
+                                "actions_so_far": history.isEmpty ? ["none"] : Array(history.suffix(8))]),
                 "questions": questions
             ]
             let data = try JSONSerialization.data(withJSONObject: body)
@@ -244,15 +283,14 @@ final class JevClient {
     }
 
     nonisolated static func decodeNextAction(_ data: Data, offered: [String: [String: AccessibilityElement]]) throws -> NextAction {
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let answers = json["answers"] as? [String: Any],
-              let operation = (answers["operation"] as? [String: Any])?["choice"] as? String else {
-            throw ControllerError.invalid("Invalid Jev response")
+        let byName = try answers(data)
+        guard let operation = byName["operation"]?["choice"] as? String else {
+            throw ControllerError.invalid("The Decisions API gave no operation.")
         }
-        let done = ((answers["done"] as? [String: Any])?["noul"] as? Double) ?? 0
+        let done = (byName["done"]?["probability"] as? Double) ?? 0
         let head = ["CLICK": "click_target", "TYPE_TEXT": "type_text_target"][operation]
         guard let head else { return NextAction(done: done, operation: operation, target: nil) }
-        let choice = (answers[head] as? [String: Any])?["choice"] as? String
+        let choice = byName[head]?["choice"] as? String
         guard let choice, let target = offered[operation]?[choice] else { return NextAction(done: done, operation: "BLOCKED", target: nil) }
         return NextAction(done: done, operation: operation, target: target)
     }
@@ -279,13 +317,13 @@ final class JevClient {
         }
         try Task.checkCancellation()
         let ms = Int(Date().timeIntervalSince(start) * 1000)
-        RunMetrics.current.jev(ms: ms)
-        Log.info("Timing jev_ms=\(ms) bytes=\(body.count)")
+        RunMetrics.current.decisions(ms: ms)
+        Log.info("Timing decisions_ms=\(ms) bytes=\(body.count)")
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
             let detail = Self.errorDetail(data, redacting: apiKey)
-            Log.info("Jev error HTTP \(code) detail=\(detail.replacingOccurrences(of: "\n", with: " "))")
-            throw JevServiceError(status: code, detail: detail)
+            Log.info("Decisions error HTTP \(code) detail=\(detail.replacingOccurrences(of: "\n", with: " "))")
+            throw DecisionsServiceError(status: code, detail: detail)
         }
         return data
     }

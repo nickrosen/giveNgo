@@ -1,7 +1,7 @@
 import AppKit
 
 /// Runs a list of tasks one after another in a new thread and records timing and call counts,
-/// so planner and Jev changes can be compared. Tasks come from benchmark.json in Application Support.
+/// so planner and Decisions API changes can be compared. Tasks come from benchmark.json in Application Support.
 @MainActor
 final class Benchmark {
     struct Spec: Codable {
@@ -24,7 +24,10 @@ final class Benchmark {
         .init(app: "Spotify", prompt: "search for Daft Punk"),
         .init(app: "Spotify", prompt: "play Skyfall by Adele"),
         .init(app: "Spotify", prompt: "open the album Random Access Memories and play the first track"),
-        .init(app: "Spotify", prompt: "go to my Liked Songs and play the most recent one")
+        .init(app: "Spotify", prompt: "go to my Liked Songs and play the most recent one"),
+        .init(app: "Mail", prompt: "tell me what the newest email is for each of my accounts", mode: .onScreen),
+        .init(app: "Calendar", prompt: "tell me what my next event is", mode: .onScreen),
+        .init(app: "Finder", prompt: "open my Downloads folder and tell me the newest file", mode: .onScreen)
     ])
 
     private let chat: ChatController
@@ -106,8 +109,8 @@ final class Benchmark {
             return sorted.count % 2 == 1 ? sorted[sorted.count / 2] : (sorted[sorted.count / 2 - 1] + sorted[sorted.count / 2]) / 2
         }
         func mean(_ xs: [Double]) -> Double { xs.isEmpty ? 0 : xs.reduce(0, +) / Double(xs.count) }
-        return String(format: "Benchmark (%@): %d/%d done · median %.1fs · codex %.1f calls · jev %.1f calls · %.1f actions. Results in ~/Desktop/givengo-bench.jsonl",
+        return String(format: "Benchmark (%@): %d/%d done · median %.1fs · codex %.1f calls · decisions %.1f calls · %.1f actions. Results in ~/Desktop/givengo-bench.jsonl",
                       variant, done.count, rows.count, median(values("total_ms")) / 1000,
-                      mean(values("codex_calls")), mean(values("jev_calls")), mean(values("actions")))
+                      mean(values("codex_calls")), mean(values("decisions_calls")), mean(values("actions")))
     }
 }

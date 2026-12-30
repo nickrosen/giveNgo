@@ -22,12 +22,12 @@ struct AgentDecision: Codable, Equatable {
             throw ControllerError.invalid("Choose either an observed target or image coordinates")
         }
         if ["CLICK", "DOUBLE_CLICK", "RIGHT_CLICK"].contains(operation), let targetIndex {
-            guard JevClient.targets(elements)["CLICK"]?[targetIndex] != nil else {
+            guard DecisionsClient.targets(elements)["CLICK"]?[targetIndex] != nil else {
                 throw ControllerError.invalid("Selected text is not an observed interactive control; use image coordinates only if the screenshot shows a control")
             }
         }
         if operation == "CLICK_TEXT" {
-            guard let targetIndex, JevClient.targets(elements)["CLICK_TEXT"]?[targetIndex] != nil else {
+            guard let targetIndex, DecisionsClient.targets(elements)["CLICK_TEXT"]?[targetIndex] != nil else {
                 throw ControllerError.invalid("Click-text requires a current locally observed OCR region")
             }
         }
