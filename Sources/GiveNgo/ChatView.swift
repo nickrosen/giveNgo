@@ -337,6 +337,11 @@ private struct MessageRow: View {
                     Text(Self.highlighted(message.text)).font(.system(size: 14)).lineSpacing(2).textSelection(.enabled)
                 } else {
                     taskBody
+                    if let cost = RequestCost(metrics: message.metrics) {
+                        Text(cost.line(finished: ![.queued, .running, .waiting].contains(message.state)))
+                            .font(.system(size: 10, design: .monospaced)).foregroundStyle(Theme.tertiary).textSelection(.enabled)
+                            .help("Estimated from the tokens OpenAI reported for this request, at its published prices.")
+                    }
                 }
             }
             Spacer(minLength: 0)

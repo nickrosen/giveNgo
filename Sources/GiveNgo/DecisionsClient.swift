@@ -312,12 +312,22 @@ final class DecisionsClient {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = body
         let start = Date()
+        // Held from here, so a call that outlives its task isn't added to the next one.
+        let metrics = RunMetrics.current
+        let model = Self.model
+        metrics.callSent()
         let (data, response) = try await AsyncTimeout.run(seconds: timeout, message: message) { [session] in
-            try await session.data(for: request)
+            let (data, response) = try await session.data(for: request)
+            if (response as? HTTPURLResponse)?.statusCode == 200 {
+                let usage = TokenUsage(response: (try? JSONSerialization.jsonObject(with: data)) as? [String: Any])
+                metrics.decisionsUsed(usage, model: model)
+                Log.info("Decisions usage input=\(usage?.input ?? -1) cached=\(usage?.cached ?? -1) cache_write=\(usage?.cacheWrite ?? -1)")
+            } else { metrics.callRefused() }
+            return (data, response)
         }
         try Task.checkCancellation()
         let ms = Int(Date().timeIntervalSince(start) * 1000)
-        RunMetrics.current.decisions(ms: ms)
+        metrics.decisions(ms: ms)
         Log.info("Timing decisions_ms=\(ms) bytes=\(body.count)")
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0

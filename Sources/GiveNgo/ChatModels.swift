@@ -55,7 +55,7 @@ struct ChatMessage: Codable, Identifiable, Equatable {
     var awaiting: WaitingPrompt?
     /// Set when the task ran through the app's debugging connection, without the screen.
     var ranInBackground: Bool?
-    /// Timing and call counts from RunMetrics, for experiments.
+    /// Timing, call counts and costs from RunMetrics.
     var metrics: [String: Int]?
 }
 

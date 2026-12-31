@@ -89,10 +89,14 @@ final class CodexClient {
         Log.info("Codex request model=\(model) effort=\(effort) bytes=\(request.httpBody?.count ?? 0) items=\(input.count)")
         let start = Date()
         let session = session
+        // Held from here, so a call that outlives its task isn't added to the next one.
+        let metrics = RunMetrics.current
+        metrics.callSent()
         let response = try await AsyncTimeout.run(seconds: 120, message: "The planner timed out.") {
             let (bytes, response) = try await session.bytes(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard status == 200 else {
+                metrics.callRefused()
                 var body = Data()
                 for try await byte in bytes { body.append(byte); if body.count >= 2048 { break } }
                 throw Self.serviceError(status: status, body: body)
@@ -107,13 +111,13 @@ final class CodexClient {
                 mark("first_event")
                 if event["type"] as? String == "response.output_item.added",
                    let type = (event["item"] as? [String: Any])?["type"] as? String { mark(type) }
-                if event["type"] as? String == "response.completed" {
-                    let usage = (event["response"] as? [String: Any])?["usage"] as? [String: Any]
-                    let input = usage?["input_tokens"] as? Int ?? -1
-                    let cached = (usage?["input_tokens_details"] as? [String: Any])?["cached_tokens"] as? Int ?? -1
-                    let output = usage?["output_tokens"] as? Int ?? -1
-                    let reasoning = (usage?["output_tokens_details"] as? [String: Any])?["reasoning_tokens"] as? Int ?? -1
-                    Log.info("Codex usage input=\(input) cached=\(cached) output=\(output) reasoning=\(reasoning)")
+                // A response cut short is billed for what it used, too.
+                if ["response.completed", "response.failed", "response.incomplete"].contains(event["type"] as? String ?? "") {
+                    let object = event["response"] as? [String: Any]
+                    let usage = TokenUsage(response: object)
+                    let details = (object?["usage"] as? [String: Any])?["output_tokens_details"] as? [String: Any]
+                    metrics.llmUsed(usage, model: model)
+                    Log.info("Codex usage input=\(usage?.input ?? -1) cached=\(usage?.cached ?? -1) cache_write=\(usage?.cacheWrite ?? -1) output=\(usage?.output ?? -1) reasoning=\(details?["reasoning_tokens"] as? Int ?? -1) tier=\(usage?.tier ?? "-")")
                 }
                 if ["response.completed", "response.failed", "response.incomplete", "error"].contains(event["type"] as? String ?? "") { break }
             }
@@ -122,7 +126,7 @@ final class CodexClient {
         }
         try Task.checkCancellation()
         let ms = Int(Date().timeIntervalSince(start) * 1000)
-        RunMetrics.current.codex(ms: ms)
+        metrics.codex(ms: ms)
         Log.info("Timing codex_ms=\(ms) calls=\(response.functionCalls.count)")
         return response
     }

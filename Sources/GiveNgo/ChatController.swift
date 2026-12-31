@@ -298,8 +298,10 @@ final class ChatController: ObservableObject, TaskRunnerDelegate {
     // MARK: - TaskRunnerDelegate
 
     func taskRunner(_ r: TaskRunner, status: String) {
-        guard current?.runner === r else { return }
+        guard let job = current?.job, current?.runner === r else { return }
         setStatus(status)
+        // Keeps the cost counter current while the task runs.
+        store.updateMessage(job.messageID, in: job.threadID) { $0.metrics = RunMetrics.current.summary }
     }
 
     func taskRunnerDone(_ r: TaskRunner, summary: String) {

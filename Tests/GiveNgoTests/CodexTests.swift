@@ -368,3 +368,72 @@ final class PlanValidationTests: XCTestCase {
         XCTAssertEqual(action["enum"] as? [String], ["click", "type", "press", "scroll", "wait"])
     }
 }
+
+@MainActor
+final class RequestCostTests: XCTestCase {
+    private func usage(_ input: Int, cached: Int = 0, write: Int = 0, output: Int, tier: String = "default") -> [String: Any] {
+        ["service_tier": tier, "output": [], "usage": ["input_tokens": input, "output_tokens": output,
+            "input_tokens_details": ["cached_tokens": cached, "cache_write_tokens": write]]]
+    }
+
+    func testPricesEachKindOfToken() {
+        // 1,000 plain at $2, 2,000 cached at $0.20, 1,000 written at $2.50, 100 out at $10, per million.
+        let mixed = TokenUsage(input: 4_000, cached: 2_000, cacheWrite: 1_000, output: 100)
+        XCTAssertEqual(APIPrice.cost(of: mixed, model: "gpt-6-sol"), 2_000_000 + 400_000 + 2_500_000 + 1_000_000)
+        XCTAssertEqual(APIPrice.cost(of: mixed, model: "gpt-6-sol-2026-09-01"), 5_900_000, "Dated versions cost the same")
+        XCTAssertEqual(APIPrice.cost(of: TokenUsage(input: 1_000, output: 100), model: "gpt-6-luna", billsOutput: false), 100_000)
+        var other = TokenUsage(input: 1_000, tier: "priority")
+        XCTAssertEqual(APIPrice.cost(of: other, model: "gpt-6-sol"), 4_000_000)
+        other.tier = "flex"
+        XCTAssertEqual(APIPrice.cost(of: other, model: "gpt-6-sol"), 1_000_000)
+        other.tier = "something new"
+        XCTAssertNil(APIPrice.cost(of: other, model: "gpt-6-sol"))
+        XCTAssertNil(APIPrice.cost(of: mixed, model: "gpt-9"))
+    }
+
+    func testLongRequestsCostMoreThroughout() {
+        XCTAssertEqual(APIPrice.cost(of: TokenUsage(input: 272_000, output: 100), model: "gpt-6-sol"), 545_000_000)
+        XCTAssertEqual(APIPrice.cost(of: TokenUsage(input: 272_001, output: 100), model: "gpt-6-sol"), 272_001 * 4_000 + 1_500_000)
+    }
+
+    func testPlannerAndDecisionsAreCountedSeparatelyAndSummed() async throws {
+        RunMetrics.current = RunMetrics()
+        let session = StubProtocol.session { [self] request in
+            if request.url?.path == "/v1/decisions" {
+                var body = usage(500, output: 40)
+                body["answers"] = [["type": "choice", "name": "target", "choice": "1"]]
+                return (200, try! JSONSerialization.data(withJSONObject: body))
+            }
+            return (200, sse([["type": "response.completed", "response": usage(1_000, output: 100)]]))
+        }
+        _ = try await CodexClient(apiKey: "k", session: session).respond(model: "gpt-6-sol", instructions: "", input: [], tools: [])
+        let save = AccessibilityElement(id: 1, role: "AXButton", label: "Save", value: nil, enabled: true, actions: [], axElement: nil)
+        _ = try await DecisionsClient(apiKey: "k", session: session).ground(action: "click", target: "Save", role: nil, candidates: [save], appName: "Notes")
+        let cost = try XCTUnwrap(RequestCost(metrics: RunMetrics.current.summary))
+        XCTAssertEqual(cost.llm, 3_000_000)
+        XCTAssertEqual(cost.decisions, 50_000, "Decisions output isn't billed")
+        XCTAssertEqual(cost.line(finished: true), "$0.00305 total · $0.00300 LLM · $0.00005 Decisions API")
+    }
+
+    func testRefusedCallsAreFreeAndUnreportedOnesAreFlagged() async throws {
+        RunMetrics.current = RunMetrics()
+        let refused = StubProtocol.session { _ in (429, Data()) }
+        _ = try? await CodexClient(apiKey: "k", session: refused).respond(model: "gpt-6-sol", instructions: "", input: [], tools: [])
+        XCTAssertEqual(RunMetrics.current.unknownCostCalls, 0)
+        // The stream ends without usage, as when a call is stopped partway.
+        let cut = StubProtocol.session { _ in (200, sse([["type": "response.created", "response": [:]]])) }
+        _ = try? await CodexClient(apiKey: "k", session: cut).respond(model: "gpt-6-sol", instructions: "", input: [], tools: [])
+        let cost = try XCTUnwrap(RequestCost(metrics: RunMetrics.current.summary))
+        XCTAssertEqual(cost.line(finished: false), "$0 total · $0 LLM · $0 Decisions API")
+        XCTAssertTrue(cost.line(finished: true).hasSuffix("plus 1 call of unknown cost"))
+        XCTAssertNil(RequestCost(metrics: ["codex_calls": 2]), "Requests from before costs were recorded show none")
+    }
+
+    func testACutShortResponseIsStillCounted() async {
+        RunMetrics.current = RunMetrics()
+        let session = StubProtocol.session { [self] _ in (200, sse([["type": "response.incomplete", "response": usage(1_000, output: 0)]])) }
+        _ = try? await CodexClient(apiKey: "k", session: session).respond(model: "gpt-6-sol", instructions: "", input: [], tools: [])
+        XCTAssertEqual(RunMetrics.current.llmCost, 2_000_000)
+        XCTAssertEqual(RunMetrics.current.unknownCostCalls, 0)
+    }
+}
